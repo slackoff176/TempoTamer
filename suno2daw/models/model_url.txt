@@ -1,0 +1,5 @@
+# 模型下载地址（GitHub Release v1.0.0）。第一次启动时自动下载到 ~/.cache/tempotamer/
+# Beat This（必需，约 83 MB）
+https://github.com/slackoff176/TempoTamer/releases/download/v1.0.0/beat_this_final0.onnx
+# 音色识别（可选，约 75 MB）
+clap_music_audio_int8.onnx = https://github.com/slackoff176/TempoTamer/releases/download/v1.0.0/clap_music_audio_int8.onnx

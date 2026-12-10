@@ -1,0 +1,20 @@
+.venv/
+__pycache__/
+*.egg-info/
+build/
+suno2daw/models/*.onnx
+suno2daw/models/*.part
+
+# local backups, models, outputs
+_备份*/
+_models/
+*.ckpt
+*.pt
+*.part
+*_锁定BPM/
+*_母带/
+
+
+# health check outputs and private test songs (never upload songs)
+体检结果/
+验收歌曲/

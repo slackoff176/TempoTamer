@@ -72,3 +72,41 @@ def test_auto_drum():
     assert M.auto_drum_db(-10.0) == 0.0
     assert M.auto_drum_db(-6.1) <= -5.5
     assert M.auto_drum_db(-3.0) == -6.0
+
+
+def test_styles_and_user_eq_curves():
+    from suno2daw.master import REF_CENTRES, STYLES, band_curve, user_eq_curve
+    c = user_eq_curve(3, 0, -3)
+    assert c[0] > 2.5 and c[-1] < -2.5 and abs(c[np.argmin(abs(REF_CENTRES - 1000))]) < 0.2
+    for key, st in STYLES.items():
+        assert st["label"] and st["desc"]
+        assert np.all(np.abs(band_curve(st["eq"])) <= 7.0), key
+
+
+def test_reference_eq_moves_toward_reference():
+    from suno2daw.master import ref_eq_curve
+    spec = np.zeros(28)
+    ref = np.zeros(28)
+    ref[20:] = 4.0                                   # reference brighter above ~3 kHz
+    c = ref_eq_curve(spec, ref, strength=1.0)
+    assert c[24] > 2.0 and abs(c[10]) < 0.1
+
+
+def test_loudest_window_finds_loud_part():
+    from suno2daw.master import loudest_window
+    sr = 1000
+    y = np.r_[0.01 * np.ones(60 * sr), 0.5 * np.ones(30 * sr), 0.01 * np.ones(60 * sr)]
+    assert abs(loudest_window(y, sr, 30) - 60) <= 1
+
+
+def test_fx_chain_runs_and_split_is_lossless():
+    from suno2daw import fx
+    from suno2daw.master import STYLES
+    sr = 22050
+    rng = np.random.default_rng(1)
+    x = (0.2 * rng.standard_normal((sr * 2, 2))).astype(np.float32)
+    lo, mi, hi = fx.split3(x, sr)
+    assert np.allclose(lo + mi + hi, x, atol=1e-6)
+    for key, st in STYLES.items():
+        y = fx.chain(x, sr, st["fx"], 1.0)
+        assert y.shape == x.shape and np.isfinite(y).all(), key

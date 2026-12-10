@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "suno2daw"
-version = "1.0.0"
+version = "1.1.0"
 description = "AI music alignment: lock AI-generated songs (audio or MIDI) to one fixed tempo and the DAW grid"
 readme = "README.md"
 license = { text = "MIT" }
@@ -24,4 +24,22 @@ suno2daw-gui = "suno2daw.gui:main"
 packages = ["suno2daw"]
 
 [tool.setuptools.package-data]
-suno2daw = ["models/model_url.txt", "data/timbre_text.b64"]
+suno2daw = ["models/model_url.txt", "data/timbre_text.b64", "data/genre_text.b64", "data/i18n_en.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = ["_备份*", "体检结果", "验收歌曲", ".venv", "build"]
+
+[tool.ruff]
+target-version = "py39"
+line-length = 130
+extend-exclude = ["suno2daw/_*_old.py"]
+
+[tool.ruff.lint]
+# real problems only: syntax, undefined / unused names, likely bugs, and functions that grow too
+# tangled to change safely (mccabe). Style is not enforced.
+select = ["E9", "F", "B", "C901"]
+ignore = ["B008", "B905", "B904", "B028"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 20

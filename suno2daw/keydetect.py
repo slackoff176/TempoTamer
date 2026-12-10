@@ -6,6 +6,8 @@ Albrecht-Shanahan 2013); the three scores are averaged. No model files.
 """
 from __future__ import annotations
 
+from .i18n import tr as _tr
+
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -24,7 +26,7 @@ MINOR_NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "G♯", "A", "B�
 
 def key_name(idx: int) -> str:
     """0-11 = major on that tonic, 12-23 = minor."""
-    return (MAJOR_NAMES[idx] + " 大调") if idx < 12 else (MINOR_NAMES[idx - 12] + " 小调")
+    return (MAJOR_NAMES[idx] + _tr(" 大调")) if idx < 12 else (MINOR_NAMES[idx - 12] + _tr(" 小调"))
 
 
 def relative(idx: int) -> int:

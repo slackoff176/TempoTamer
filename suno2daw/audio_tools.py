@@ -27,6 +27,14 @@ def load_audio(path: str):
     return y, int(sr)
 
 
+def to_stereo(audio: np.ndarray) -> np.ndarray:
+    """Two channels: mono (1-D or one column) is duplicated, extra channels are dropped."""
+    a = audio if audio.ndim == 2 else audio[:, None]
+    if a.shape[1] == 1:
+        a = np.repeat(a, 2, axis=1)
+    return a[:, :2].astype(np.float32)
+
+
 def to_mono(audio: np.ndarray, sr: int, target_sr: int = SR) -> np.ndarray:
     """Mix down and resample (default: the analysis rate)."""
     y = audio.mean(axis=1) if audio.ndim == 2 else audio

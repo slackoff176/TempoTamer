@@ -8,7 +8,8 @@ make sense for the stem type plus the ones it is commonly confused with.
 """
 from __future__ import annotations
 
-import os
+from .i18n import tr as _tr
+
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -31,83 +32,83 @@ SR = 48000
 
 # (中文名, English short name for MIDI track names, CLAP prompt, category, GM program or None)
 LABELS = [
-    ("原声大钢琴", "Grand Piano", "an acoustic grand piano", "钢琴/键盘", 0),
-    ("明亮流行钢琴", "Bright Piano", "a bright pop piano", "钢琴/键盘", 1),
-    ("Rhodes 电钢琴", "Rhodes EP", "a Rhodes electric piano", "钢琴/键盘", 4),
-    ("Wurlitzer 电钢琴", "Wurlitzer EP", "a Wurlitzer electric piano", "钢琴/键盘", 4),
-    ("FM 电钢琴", "FM EP", "an FM DX7 electric piano", "钢琴/键盘", 5),
-    ("Hammond 风琴", "Hammond Organ", "a Hammond organ", "钢琴/键盘", 16),
-    ("教堂管风琴", "Pipe Organ", "a church pipe organ", "钢琴/键盘", 19),
-    ("手风琴", "Accordion", "an accordion", "钢琴/键盘", 21),
-    ("羽管键琴", "Harpsichord", "a harpsichord", "钢琴/键盘", 6),
-    ("钢片琴 / 音乐盒", "Celesta / Music Box", "a celesta music box", "钢琴/键盘", 8),
-    ("马林巴", "Marimba", "a marimba", "钢琴/键盘", 12),
-    ("颤音琴", "Vibraphone", "a vibraphone", "钢琴/键盘", 11),
-    ("尼龙弦古典吉他", "Nylon Guitar", "a nylon string classical guitar", "吉他", 24),
-    ("钢弦民谣吉他", "Steel Acoustic Guitar", "a steel string acoustic guitar", "吉他", 25),
-    ("干净电吉他", "Clean Electric Guitar", "a clean electric guitar", "吉他", 27),
-    ("失真电吉他", "Distorted Guitar", "a distorted electric guitar", "吉他", 30),
-    ("轻过载电吉他", "Crunch Guitar", "an overdriven crunchy electric guitar", "吉他", 29),
-    ("爵士吉他", "Jazz Guitar", "a jazz guitar", "吉他", 26),
-    ("滑棒吉他", "Slide Guitar", "a slide guitar", "吉他", 25),
-    ("指弹电贝斯", "Finger Bass", "a fingered electric bass guitar", "贝斯", 33),
-    ("拨片贝斯", "Pick Bass", "a picked electric bass", "贝斯", 34),
-    ("合成器贝斯", "Synth Bass", "a synth bass", "贝斯", 38),
-    ("808 贝斯", "808 Bass", "an 808 sub bass", "贝斯", 38),
-    ("低音提琴", "Upright Bass", "an upright double bass", "贝斯", 32),
-    ("弦乐组", "String Section", "an orchestral string section", "弦乐", 48),
-    ("小提琴独奏", "Solo Violin", "a solo violin", "弦乐", 40),
-    ("大提琴", "Cello", "a cello", "弦乐", 42),
-    ("弦乐拨奏", "Pizzicato Strings", "pizzicato strings", "弦乐", 45),
-    ("竖琴", "Harp", "a harp", "弦乐", 46),
-    ("铜管组", "Brass Section", "a brass section", "管乐", 61),
-    ("小号", "Trumpet", "a trumpet", "管乐", 56),
-    ("长号 / 圆号", "Trombone / Horn", "a trombone or french horn", "管乐", 57),
-    ("萨克斯", "Saxophone", "a saxophone", "管乐", 65),
-    ("长笛", "Flute", "a flute", "管乐", 73),
-    ("单簧管", "Clarinet", "a clarinet", "管乐", 71),
-    ("合成器 Pad", "Synth Pad", "a warm synthesizer pad", "合成器", 89),
-    ("合成器 Lead", "Synth Lead", "a synthesizer lead", "合成器", 81),
-    ("合成器 Pluck", "Synth Pluck", "a plucky synth", "合成器", 84),
-    ("合成器琶音", "Synth Arp", "an arpeggiated synthesizer", "合成器", 81),
-    ("Supersaw", "Supersaw", "a supersaw trance synth", "合成器", 81),
-    ("8-bit 芯片音", "8-bit Chiptune", "an 8-bit chiptune sound", "合成器", 80),
-    ("合成铜管", "Synth Brass", "synth brass", "合成器", 62),
-    ("合成弦乐", "Synth Strings", "synth strings", "合成器", 50),
-    ("古筝", "Guzheng", "a guzheng Chinese zither", "中国风", 107),
-    ("琵琶", "Pipa", "a pipa Chinese lute", "中国风", 105),
-    ("二胡", "Erhu", "an erhu Chinese fiddle", "中国风", 110),
-    ("笛子", "Dizi Flute", "a dizi Chinese bamboo flute", "中国风", 77),
-    ("箫", "Xiao Flute", "a xiao Chinese vertical flute", "中国风", 77),
-    ("扬琴", "Yangqin", "a yangqin hammered dulcimer", "中国风", 15),
-    ("原声鼓组", "Acoustic Drums", "an acoustic drum kit", "鼓/打击乐", None),
-    ("电子鼓机", "Drum Machine", "an electronic drum machine", "鼓/打击乐", None),
-    ("808 鼓组", "808 Drums", "808 drums", "鼓/打击乐", None),
-    ("Trap 鼓", "Trap Drums", "trap drums with hi-hat rolls", "鼓/打击乐", None),
-    ("手鼓 / 拉丁打击乐", "Hand Percussion", "hand percussion and congas", "鼓/打击乐", None),
-    ("响指", "Finger Snaps", "finger snaps", "鼓/打击乐", None),
-    ("拍手", "Claps", "hand claps", "鼓/打击乐", None),
-    ("沙锤 / 摇铃", "Shaker", "a shaker", "鼓/打击乐", None),
-    ("铃鼓", "Tambourine", "a tambourine", "鼓/打击乐", None),
-    ("人声合唱", "Choir", "a vocal choir", "其他", 52),
-    ("人声切片", "Vocal Chops", "chopped vocal samples", "其他", 54),
-    ("口哨", "Whistle", "whistling", "其他", 78),
+    (_tr("原声大钢琴"), "Grand Piano", "an acoustic grand piano", _tr("钢琴/键盘"), 0),
+    (_tr("明亮流行钢琴"), "Bright Piano", "a bright pop piano", _tr("钢琴/键盘"), 1),
+    (_tr("Rhodes 电钢琴"), "Rhodes EP", "a Rhodes electric piano", _tr("钢琴/键盘"), 4),
+    (_tr("Wurlitzer 电钢琴"), "Wurlitzer EP", "a Wurlitzer electric piano", _tr("钢琴/键盘"), 4),
+    (_tr("FM 电钢琴"), "FM EP", "an FM DX7 electric piano", _tr("钢琴/键盘"), 5),
+    (_tr("Hammond 风琴"), "Hammond Organ", "a Hammond organ", _tr("钢琴/键盘"), 16),
+    (_tr("教堂管风琴"), "Pipe Organ", "a church pipe organ", _tr("钢琴/键盘"), 19),
+    (_tr("手风琴"), "Accordion", "an accordion", _tr("钢琴/键盘"), 21),
+    (_tr("羽管键琴"), "Harpsichord", "a harpsichord", _tr("钢琴/键盘"), 6),
+    (_tr("钢片琴 / 音乐盒"), "Celesta / Music Box", "a celesta music box", _tr("钢琴/键盘"), 8),
+    (_tr("马林巴"), "Marimba", "a marimba", _tr("钢琴/键盘"), 12),
+    (_tr("颤音琴"), "Vibraphone", "a vibraphone", _tr("钢琴/键盘"), 11),
+    (_tr("尼龙弦古典吉他"), "Nylon Guitar", "a nylon string classical guitar", _tr("吉他"), 24),
+    (_tr("钢弦民谣吉他"), "Steel Acoustic Guitar", "a steel string acoustic guitar", _tr("吉他"), 25),
+    (_tr("干净电吉他"), "Clean Electric Guitar", "a clean electric guitar", _tr("吉他"), 27),
+    (_tr("失真电吉他"), "Distorted Guitar", "a distorted electric guitar", _tr("吉他"), 30),
+    (_tr("轻过载电吉他"), "Crunch Guitar", "an overdriven crunchy electric guitar", _tr("吉他"), 29),
+    (_tr("爵士吉他"), "Jazz Guitar", "a jazz guitar", _tr("吉他"), 26),
+    (_tr("滑棒吉他"), "Slide Guitar", "a slide guitar", _tr("吉他"), 25),
+    (_tr("指弹电贝斯"), "Finger Bass", "a fingered electric bass guitar", _tr("贝斯"), 33),
+    (_tr("拨片贝斯"), "Pick Bass", "a picked electric bass", _tr("贝斯"), 34),
+    (_tr("合成器贝斯"), "Synth Bass", "a synth bass", _tr("贝斯"), 38),
+    (_tr("808 贝斯"), "808 Bass", "an 808 sub bass", _tr("贝斯"), 38),
+    (_tr("低音提琴"), "Upright Bass", "an upright double bass", _tr("贝斯"), 32),
+    (_tr("弦乐组"), "String Section", "an orchestral string section", _tr("弦乐"), 48),
+    (_tr("小提琴独奏"), "Solo Violin", "a solo violin", _tr("弦乐"), 40),
+    (_tr("大提琴"), "Cello", "a cello", _tr("弦乐"), 42),
+    (_tr("弦乐拨奏"), "Pizzicato Strings", "pizzicato strings", _tr("弦乐"), 45),
+    (_tr("竖琴"), "Harp", "a harp", _tr("弦乐"), 46),
+    (_tr("铜管组"), "Brass Section", "a brass section", _tr("管乐"), 61),
+    (_tr("小号"), "Trumpet", "a trumpet", _tr("管乐"), 56),
+    (_tr("长号 / 圆号"), "Trombone / Horn", "a trombone or french horn", _tr("管乐"), 57),
+    (_tr("萨克斯"), "Saxophone", "a saxophone", _tr("管乐"), 65),
+    (_tr("长笛"), "Flute", "a flute", _tr("管乐"), 73),
+    (_tr("单簧管"), "Clarinet", "a clarinet", _tr("管乐"), 71),
+    (_tr("合成器 Pad"), "Synth Pad", "a warm synthesizer pad", _tr("合成器"), 89),
+    (_tr("合成器 Lead"), "Synth Lead", "a synthesizer lead", _tr("合成器"), 81),
+    (_tr("合成器 Pluck"), "Synth Pluck", "a plucky synth", _tr("合成器"), 84),
+    (_tr("合成器琶音"), "Synth Arp", "an arpeggiated synthesizer", _tr("合成器"), 81),
+    ("Supersaw", "Supersaw", "a supersaw trance synth", _tr("合成器"), 81),
+    (_tr("8-bit 芯片音"), "8-bit Chiptune", "an 8-bit chiptune sound", _tr("合成器"), 80),
+    (_tr("合成铜管"), "Synth Brass", "synth brass", _tr("合成器"), 62),
+    (_tr("合成弦乐"), "Synth Strings", "synth strings", _tr("合成器"), 50),
+    (_tr("古筝"), "Guzheng", "a guzheng Chinese zither", _tr("中国风"), 107),
+    (_tr("琵琶"), "Pipa", "a pipa Chinese lute", _tr("中国风"), 105),
+    (_tr("二胡"), "Erhu", "an erhu Chinese fiddle", _tr("中国风"), 110),
+    (_tr("笛子"), "Dizi Flute", "a dizi Chinese bamboo flute", _tr("中国风"), 77),
+    (_tr("箫"), "Xiao Flute", "a xiao Chinese vertical flute", _tr("中国风"), 77),
+    (_tr("扬琴"), "Yangqin", "a yangqin hammered dulcimer", _tr("中国风"), 15),
+    (_tr("原声鼓组"), "Acoustic Drums", "an acoustic drum kit", _tr("鼓/打击乐"), None),
+    (_tr("电子鼓机"), "Drum Machine", "an electronic drum machine", _tr("鼓/打击乐"), None),
+    (_tr("808 鼓组"), "808 Drums", "808 drums", _tr("鼓/打击乐"), None),
+    (_tr("Trap 鼓"), "Trap Drums", "trap drums with hi-hat rolls", _tr("鼓/打击乐"), None),
+    (_tr("手鼓 / 拉丁打击乐"), "Hand Percussion", "hand percussion and congas", _tr("鼓/打击乐"), None),
+    (_tr("响指"), "Finger Snaps", "finger snaps", _tr("鼓/打击乐"), None),
+    (_tr("拍手"), "Claps", "hand claps", _tr("鼓/打击乐"), None),
+    (_tr("沙锤 / 摇铃"), "Shaker", "a shaker", _tr("鼓/打击乐"), None),
+    (_tr("铃鼓"), "Tambourine", "a tambourine", _tr("鼓/打击乐"), None),
+    (_tr("人声合唱"), "Choir", "a vocal choir", _tr("其他"), 52),
+    (_tr("人声切片"), "Vocal Chops", "chopped vocal samples", _tr("其他"), 54),
+    (_tr("口哨"), "Whistle", "whistling", _tr("其他"), 78),
 ]
 TEMPLATES = ["the sound of {}", "{} playing", "a recording of {}", "a solo {} track"]
 
 # stem type -> (own categories, extra timbres it is often confused with)
 STEM_CANDIDATES = {
-    "bass": (["贝斯"], []),
-    "drums": (["鼓/打击乐"], []),
-    "perc": (["鼓/打击乐"], ["马林巴", "颤音琴"]),
-    "guitar": (["吉他"], ["合成器 Pluck", "竖琴", "古筝", "琵琶", "扬琴", "马林巴", "Rhodes 电钢琴"]),
-    "keys": (["钢琴/键盘"], ["合成器 Pad", "合成器 Pluck", "合成器琶音", "合成弦乐"]),
-    "synth": (["合成器"], ["Rhodes 电钢琴", "FM 电钢琴", "Hammond 风琴", "人声切片", "钢片琴 / 音乐盒"]),
-    "strings": (["弦乐"], ["合成弦乐", "合成器 Pad", "二胡"]),
-    "brass": (["管乐"], ["合成铜管"]),
-    "woodwind": (["管乐"], ["笛子", "箫"]),
-    "fx": (["钢琴/键盘", "吉他", "弦乐", "管乐", "合成器", "中国风", "其他"], []),
-    "other": (["钢琴/键盘", "吉他", "弦乐", "管乐", "合成器", "中国风", "其他"], []),
+    "bass": ([_tr("贝斯")], []),
+    "drums": ([_tr("鼓/打击乐")], []),
+    "perc": ([_tr("鼓/打击乐")], [_tr("马林巴"), _tr("颤音琴")]),
+    "guitar": ([_tr("吉他")], [_tr("合成器 Pluck"), _tr("竖琴"), _tr("古筝"), _tr("琵琶"), _tr("扬琴"), _tr("马林巴"), _tr("Rhodes 电钢琴")]),
+    "keys": ([_tr("钢琴/键盘")], [_tr("合成器 Pad"), _tr("合成器 Pluck"), _tr("合成器琶音"), _tr("合成弦乐")]),
+    "synth": ([_tr("合成器")], [_tr("Rhodes 电钢琴"), _tr("FM 电钢琴"), _tr("Hammond 风琴"), _tr("人声切片"), _tr("钢片琴 / 音乐盒")]),
+    "strings": ([_tr("弦乐")], [_tr("合成弦乐"), _tr("合成器 Pad"), _tr("二胡")]),
+    "brass": ([_tr("管乐")], [_tr("合成铜管")]),
+    "woodwind": ([_tr("管乐")], [_tr("笛子"), _tr("箫")]),
+    "fx": ([_tr("钢琴/键盘"), _tr("吉他"), _tr("弦乐"), _tr("管乐"), _tr("合成器"), _tr("中国风"), _tr("其他")], []),
+    "other": ([_tr("钢琴/键盘"), _tr("吉他"), _tr("弦乐"), _tr("管乐"), _tr("合成器"), _tr("中国风"), _tr("其他")], []),
 }
 
 
@@ -143,7 +144,7 @@ def _session():
         import onnxruntime as ort
         p = find_model()
         if p is None:
-            raise FileNotFoundError("音色识别模型不存在：" + MODEL_NAME)
+            raise FileNotFoundError(_tr("音色识别模型不存在：") + MODEL_NAME)
         _SESSION = ort.InferenceSession(str(p), providers=["CPUExecutionProvider"])
     return _SESSION
 
@@ -231,7 +232,7 @@ def identify(audio_path: str, stem_key: str = "other") -> TimbreResult:
         y = librosa.resample(np.asarray(y, np.float32), orig_sr=sr, target_sr=SR)
     chunks, res.active_seconds = _active_chunks(np.asarray(y, np.float32))
     if not chunks:
-        res.silent, res.name = True, "几乎没有声音"
+        res.silent, res.name = True, _tr("几乎没有声音")
         return res
     cats, extra = STEM_CANDIDATES[kind]
     idx = [i for i, l in enumerate(LABELS) if l[3] in cats or l[0] in extra]
@@ -253,7 +254,7 @@ def identify(audio_path: str, stem_key: str = "other") -> TimbreResult:
         res.name = f"{best[0]} / {LABELS[top[1]][0]}"
         res.english = f"{best[1]} / {LABELS[top[1]][1]}"
     else:
-        res.name, res.uncertain = f"不确定（{best[0]} / {LABELS[top[1]][0]}）", True
+        res.name, res.uncertain = _tr("不确定（{0} / {1}）", best[0], LABELS[top[1]][0]), True
     shown = {LABELS[top[0]][0], LABELS[top[1]][0]} if " / " in res.name else {best[0]}
     # a section "sounds different" if two neighbouring chunks agree (p >= 0.5) or one is sure (p >= 0.7)
     labs = []
@@ -278,10 +279,10 @@ def fmt_time(t: int) -> str:
 
 def describe(r: TimbreResult) -> str:
     if r.silent:
-        return "几乎没有声音"
-    s = f"听感：{r.name}"
+        return _tr("几乎没有声音")
+    s = _tr("听感：{0}", r.name)
     if len(r.candidates) > 1 and " / " not in r.name:
-        s += f"（其次：{r.candidates[1][0]}）"
+        s += _tr("（其次：{0}）", r.candidates[1][0])
     if r.changes:
-        s += "；" + "，".join(f"{fmt_time(t)} 附近像 {lab}" for t, lab in r.changes[:4])
+        s += _tr("；") + _tr("，").join(_tr("{0} 附近像 {1}", fmt_time(t), lab) for t, lab in r.changes[:4])
     return s

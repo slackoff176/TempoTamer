@@ -10,13 +10,14 @@ Without DBN Postprocessing", ISMIR 2024.
 """
 from __future__ import annotations
 
+from .i18n import tr as _tr
+
 import os
 from pathlib import Path
 
 import numpy as np
 
 MODEL_NAME = "beat_this_final0.onnx"
-MODEL_SHA256 = None  # filled in by fetch_model if a checksum file is present
 
 
 def model_url(name: str = MODEL_NAME) -> str:
@@ -151,7 +152,7 @@ def _session():
         import onnxruntime as ort
         path = find_model()
         if path is None:
-            raise FileNotFoundError("Beat This 模型文件不存在：" + MODEL_NAME)
+            raise FileNotFoundError(_tr("Beat This 模型文件不存在：") + MODEL_NAME)
         so = ort.SessionOptions()
         so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         _SESSION = ort.InferenceSession(str(path), so, providers=["CPUExecutionProvider"])

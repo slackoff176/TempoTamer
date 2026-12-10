@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+from .i18n import tr as _tr
+
 from dataclasses import dataclass
 
 import mido
@@ -20,7 +22,6 @@ from .audio_tools import HOP, SR, onset_envelope, FPS as ONSET_FPS
 from .midi_tools import TempoMap
 
 NFFT = 4096
-SFPS = SR / HOP
 PITCHES = np.arange(28, 101)            # E1 .. E7
 NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
@@ -164,15 +165,15 @@ def check_pitched(name: str, notes: list, own: Salience, others: dict,
             if v > best_val:
                 best_other, best_val = oname, v
         if best_other and best_val >= LEAK_T and best_val > s + 0.4:
-            out.append(Finding(name, "串音", n.start, n.pitch,
-                               f"在{name}音频里很弱（{s:.2f}），在{best_other}音频里很明显（{best_val:.2f}）",
+            out.append(Finding(name, _tr("串音"), n.start, n.pitch,
+                               _tr("在{0}音频里很弱（{1:.2f}），在{2}音频里很明显（{3:.2f}）", name, s, best_other, best_val),
                                s, n, best_other, n.end - n.start))
         elif s < GONE_T:
-            out.append(Finding(name, "多余", n.start, n.pitch,
-                               f"{name}音频里没有这个音（{s:.2f}）", s, n, None, n.end - n.start))
+            out.append(Finding(name, _tr("多余"), n.start, n.pitch,
+                               _tr("{0}音频里没有这个音（{1:.2f}）", name, s), s, n, None, n.end - n.start))
         else:
-            out.append(Finding(name, "可疑", n.start, n.pitch,
-                               f"{name}音频里这个音很弱（{s:.2f}）", s, n, None, n.end - n.start))
+            out.append(Finding(name, _tr("可疑"), n.start, n.pitch,
+                               _tr("{0}音频里这个音很弱（{1:.2f}）", name, s), s, n, None, n.end - n.start))
     return out
 
 
@@ -237,8 +238,8 @@ def find_missing(name: str, notes: list, own: Salience, others: dict, y: np.ndar
             # other stem is MUCH stronger (bleed is usually far quieter than the source).
             if any(o.note_score(p, t, t + 0.4) > sal[i] * 1.5 + 0.5 for o in others.values()):
                 continue
-            found.append(Finding(name, "可能漏掉", float(t), p,
-                                 f"{name}音频里有明显的 {pitch_name(p)}，MIDI 里没写（{sal[i]:.2f}）",
+            found.append(Finding(name, _tr("可能漏掉"), float(t), p,
+                                 _tr("{0}音频里有明显的 {1}，MIDI 里没写（{2:.2f}）", name, pitch_name(p), sal[i]),
                                  float(sal[i])))
     # merge repeats of the same pitch within 0.25 s, keep strongest; cap the list
     found.sort(key=lambda f: (f.pitch, f.time))
@@ -256,10 +257,10 @@ def find_missing(name: str, notes: list, own: Salience, others: dict, y: np.ndar
 # ---------------------------------------------------------------- drums
 
 DRUM_BANDS = {  # name: (low Hz, high Hz, GM notes)
-    "底鼓": (30, 150, {35, 36}),
-    "军鼓/拍手": (180, 2500, {37, 38, 39, 40}),
-    "通鼓": (70, 400, {41, 43, 45, 47, 48, 50}),
-    "镲/沙锤": (6000, 11000, {42, 44, 46, 49, 51, 52, 53, 54, 55, 57, 59, 69, 70, 75, 82}),
+    _tr("底鼓"): (30, 150, {35, 36}),
+    _tr("军鼓/拍手"): (180, 2500, {37, 38, 39, 40}),
+    _tr("通鼓"): (70, 400, {41, 43, 45, 47, 48, 50}),
+    _tr("镲/沙锤"): (6000, 11000, {42, 44, 46, 49, 51, 52, 53, 54, 55, 57, 59, 69, 70, 75, 82}),
 }
 
 
@@ -294,14 +295,14 @@ def check_drums(name: str, notes: list, envs: dict, other_envs: dict | None = No
         v = float(seg.max()) if len(seg) else 0.0
         used[band].append(n.start)
         if v < 0.08:
-            out.append(Finding(name, "多余", n.start, n.pitch,
-                               f"{band}：音频里这一下几乎没有声音（{v:.2f}）", v, n, None, 0.1))
+            out.append(Finding(name, _tr("多余"), n.start, n.pitch,
+                               _tr("{0}：音频里这一下几乎没有声音（{1:.2f}）", band, v), v, n, None, 0.1))
     # missing: a clear hit in the audio where the MIDI has nothing at all.
     # Hits are found per band (hats are quiet next to kicks), then hits at the
     # same moment are merged and judged once, by their strongest band.
     all_times = np.array(sorted(n.start for n in notes))
     events = []   # (time, strength, band, frame)
-    for band in ("底鼓", "军鼓/拍手", "镲/沙锤"):
+    for band in (_tr("底鼓"), _tr("军鼓/拍手"), _tr("镲/沙锤")):
         env = envs[band]
         peaks, props = signal.find_peaks(env, height=0.35, distance=int(0.09 * ONSET_FPS))
         for k, h in zip(peaks, props["peak_heights"]):
@@ -321,9 +322,9 @@ def check_drums(name: str, notes: list, envs: dict, other_envs: dict | None = No
     for t, h, band in merged:
         if len(all_times) and np.min(np.abs(all_times - t)) <= 0.07:
             continue
-        note = {"底鼓": 36, "军鼓/拍手": 38, "镲/沙锤": 42}[band]
-        out.append(Finding(name, "可能漏掉", float(t), note,
-                           f"音频里有一下明显的{band}，MIDI 里这时候什么都没写（{h:.2f}）", float(h)))
+        note = {_tr("底鼓"): 36, _tr("军鼓/拍手"): 38, _tr("镲/沙锤"): 42}[band]
+        out.append(Finding(name, _tr("可能漏掉"), float(t), note,
+                           _tr("音频里有一下明显的{0}，MIDI 里这时候什么都没写（{1:.2f}）", band, h), float(h)))
     return sorted(out, key=lambda f: f.time)
 
 
@@ -398,7 +399,7 @@ def build_review_midi(mid: mido.MidiFile, offset: float, findings: list,
     tpb = mid.ticks_per_beat
     missing = []
     for f in findings:
-        if f.kind == "可能漏掉":
+        if f.kind == _tr("可能漏掉"):
             s0 = tm.sec_to_tick(f.time - offset)
             length = tpb // 8 if channel == 9 else tpb // 2
             missing.append((max(0, s0), max(0, s0) + length, 9 if channel == 9 else channel, f.pitch))

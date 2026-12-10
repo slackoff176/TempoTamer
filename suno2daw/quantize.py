@@ -12,6 +12,8 @@ bar back to the same length. Then:
 """
 from __future__ import annotations
 
+from .i18n import tr as _tr
+
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -21,7 +23,7 @@ import numpy as np
 from .midi_tools import TempoMap, note_onsets
 
 STRUM_MIN = 10  # ticks (at 480 per beat); smaller offsets inside a chord are just jitter
-GRIDS = {"1/8": 2, "1/16": 4, "1/32": 8, "1/8 三连音": 3, "1/16 三连音": 6}
+GRIDS = {"1/8": 2, "1/16": 4, "1/32": 8, _tr("1/8 三连音"): 3, _tr("1/16 三连音"): 6}
 
 
 @dataclass
@@ -85,7 +87,7 @@ def _snap(x: float, step: int) -> int:
     return int(round(x / step) * step)
 
 
-def regrid(mid: mido.MidiFile, bpm: Optional[float] = None, grid: str = "1/16",
+def regrid(mid: mido.MidiFile, bpm: Optional[float] = None, grid: str = "1/16",  # noqa: C901  技术债：下次改到这里时拆成小函数
            strength: float = 1.0, keep_strums: bool = True, tidy_ends: bool = True,
            cleanup: bool = True) -> tuple:
     """Return (new MidiFile at one fixed BPM, GridReport)."""

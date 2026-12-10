@@ -16,6 +16,9 @@ pyloudnorm (MIT) per ITU-R BS.1770.
 """
 from __future__ import annotations
 
+from .i18n import tr as _tr
+
+from . import fx as FX
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -35,10 +38,83 @@ REF_DRUM_MEDIAN = -7.7
 
 # (key, label, LUFS, true-peak ceiling)
 PRESETS = [
-    ("stream", "流媒体（Spotify / YouTube 等）", -14.0, -1.0),
+    ("stream", _tr("流媒体（Spotify / YouTube 等）"), -14.0, -1.0),
     ("apple", "Apple Music", -16.0, -1.0),
-    ("loud", "短视频 / 外放（接近商业发行版，约 -10 LUFS）", -10.0, -1.5),
+    ("loud", _tr("短视频 / 外放（接近商业发行版，约 -10 LUFS）"), -10.0, -1.5),
 ]
+
+# Tone styles. Each is a few broad EQ moves (dB at a frequency, as shelves/peaks), plus
+# glue compression (dB of gain reduction on loud passages), stereo width above 150 Hz and
+# tape-style saturation. All scaled by the strength control (0 = off, 1 = normal, 2 = heavy).
+STYLES = {
+    # Each style has a signature in the 300 Hz-4 kHz range (what earbuds and phones actually play)
+    # and its own dynamics, so they sound different even at the same loudness.
+    "general": dict(label=_tr("通用"), desc=_tr("按商业发行曲的平均音色平衡，轻度多段压缩，适合大多数歌"),
+                    eq=[], glue=2.0, attack=0.03,
+                    fx=dict(multiband=dict(gr=(1.5, 1.5, 1.0)), imager=(0.8, 1.0, 1.1))),
+    "fire": dict(label=_tr("热烈"), desc=_tr("又密又亮又炸：并联压缩把整体压得很满，激励器加光泽，适合流行、电子、摇滚"),
+                 eq=[("lshelf", 80, 3.5, 0), ("peak", 450, -2.0, 1.2), ("peak", 3000, 3.0, 1.5),
+                     ("hshelf", 9000, 3.0, 0)], glue=4.0, attack=0.02,
+                 fx=dict(parallel=0.6, multiband=dict(gr=(3.0, 3.0, 3.0), gains=(1.0, 0.0, 1.5)),
+                         exciter=0.6, imager=(0.7, 1.15, 1.25))),
+    "bright": dict(label=_tr("清晰"), desc=_tr("人声和细节往前跳：挖掉浑浊的低中频，2～5 kHz 明显提出来"),
+                   eq=[("peak", 300, -4.0, 1.2), ("peak", 3500, 4.0, 1.5), ("hshelf", 8000, 3.0, 0)],
+                   glue=2.0, attack=0.03,
+                   fx=dict(multiband=dict(gr=(1.0, 1.5, 0.0), gains=(-1.0, 0.0, 1.0)), exciter=0.8)),
+    "warm": dict(label=_tr("温暖"), desc=_tr("磁带味：200～500 Hz 厚起来，刺耳的 2～5 kHz 收回去，带一点饱和"),
+                 eq=[("peak", 300, 4.0, 1.5), ("peak", 3500, -3.5, 1.5), ("hshelf", 8000, -3.0, 0)],
+                 glue=2.5, attack=0.03,
+                 fx=dict(tape=0.7, multiband=dict(gr=(2.0, 1.5, 0.5), gains=(0.5, 0.0, -1.5)),
+                         imager=(0.8, 0.9, 0.85))),
+    "punchy": dict(label=_tr("有力"), desc=_tr("拳击感：鼓的起音明显放大，低频收紧到中间，中低频挖空让鼓更清楚"),
+                   eq=[("lshelf", 85, 4.0, 0), ("peak", 450, -4.0, 1.2), ("peak", 2500, 3.0, 1.2)],
+                   glue=2.0, attack=0.08,
+                   fx=dict(transient=1.0, multiband=dict(gr=(3.0, 1.0, 0.5), ratio=4.0, attack=0.04),
+                           imager=(0.5, 1.0, 1.05))),
+    "wide": dict(label=_tr("宽广"), desc=_tr("空间感：立体声明显变宽，加一层混响和空气感，适合氛围和抒情"),
+                 eq=[("peak", 250, -2.0, 1.2), ("peak", 5000, 1.5, 1.5), ("hshelf", 10000, 3.0, 0)],
+                 glue=2.0, attack=0.03,
+                 fx=dict(exciter=0.3, imager=(0.8, 1.7, 2.0), reverb=(0.25, 1.6))),
+    "cinema": dict(label=_tr("电影"), desc=_tr("大场面：低频下潜更深、声场更开、更长的混响尾巴"),
+                   eq=[("lshelf", 70, 3.5, 0), ("peak", 400, -3.0, 1.2), ("peak", 2000, 1.5, 1.5),
+                       ("hshelf", 10000, 2.5, 0)], glue=2.0, attack=0.03,
+                   fx=dict(multiband=dict(gr=(2.0, 1.0, 1.0), gains=(1.0, 0.0, 0.5)), transient=-0.2,
+                           imager=(0.9, 1.4, 1.6), reverb=(0.3, 2.6))),
+    "natural": dict(label=_tr("自然"), desc=_tr("处理最轻：几乎不改音色，保留原曲的动态"),
+                    eq=[], glue=0.0, attack=0.03, auto_eq=0.3, fx={}),
+}
+
+
+def band_curve(moves, freqs=None) -> np.ndarray:
+    """dB on REF_CENTRES for a list of (kind, freq, gain_db, width_octaves) moves:
+    shelves are smooth 2-octave transitions, peaks are gaussian in log-frequency."""
+    f = np.log2(REF_CENTRES if freqs is None else np.asarray(freqs))
+    out = np.zeros_like(f, dtype=float)
+    for kind, fc, g, w in moves:
+        d = f - np.log2(fc)
+        if kind == "peak":
+            out += g * np.exp(-0.5 * (d / (w / 2)) ** 2)
+        elif kind == "hshelf":
+            out += g / (1 + np.exp(-d * 2.5))
+        elif kind == "lshelf":
+            out += g / (1 + np.exp(d * 2.5))
+    return out
+
+
+def user_eq_curve(low=0.0, mid=0.0, high=0.0) -> np.ndarray:
+    """The three knobs: low shelf at 120 Hz, broad mid at 1 kHz, high shelf at 8 kHz (dB each)."""
+    return band_curve([("lshelf", 120, low, 0), ("peak", 1000, mid, 2.0), ("hshelf", 8000, high, 0)])
+
+
+def ref_eq_curve(spec, ref_spec, strength=0.7, max_db=6.0) -> np.ndarray:
+    """EQ toward a reference song's spectrum (both normalised the same way); differences under
+    1 dB are left alone, the rest scaled, capped and smoothed."""
+    diff = np.nan_to_num(ref_spec - spec)
+    excess = np.sign(diff) * np.maximum(0.0, np.abs(diff) - 1.0)
+    corr = np.clip(strength * excess, -max_db, max_db)
+    corr[(REF_CENTRES < 40) & (corr > 0)] = 0.0
+    return np.convolve(np.r_[corr[0], corr, corr[-1]], [0.25, 0.5, 0.25], mode="valid")
+
 
 N_FFT, HOP = 2048, 256
 CHUNK_S, PAD_S = 20.0, 2.0
@@ -105,7 +181,7 @@ def auto_drum_db(ratio: float, cap: float = -6.0) -> float:
 
 
 # ------------------------------------------------------------------ STFT pass
-def _process_chunk(x, sr, drum_db, high_db, pan_amount, eq_bins):
+def _process_chunk(x, sr, drum_db, high_db, pan_amount, eq_bins, width=1.0, spread=0.0):
     from scipy.ndimage import maximum_filter1d, uniform_filter1d
     librosa = _lr()
     X = np.stack([librosa.stft(x[:, c], n_fft=N_FFT, hop_length=HOP) for c in range(2)])
@@ -145,10 +221,22 @@ def _process_chunk(x, sr, drum_db, high_db, pan_amount, eq_bins):
         L2 = np.where(left, L * np.sqrt(1 - c), L + np.sqrt(c) * R)
         R2 = np.where(left, R + np.sqrt(c) * L, R * np.sqrt(1 - c))
         X = np.stack([L2, R2])
+
+    if abs(width - 1.0) > 0.01 or spread > 0.01:
+        f = librosa.fft_frequencies(sr=sr, n_fft=N_FFT)
+        ramp = np.clip((f - 150) / 150, 0, 1)                           # lows stay mono-safe
+        wv = (1 + (width - 1) * ramp)[:, None]
+        M, S = (X[0] + X[1]) / 2, (X[0] - X[1]) / 2 * wv
+        if spread > 0.01:
+            # spectral spread: alternate third-octave bands lean left / right. Mono sum unchanged.
+            band = np.floor(np.log2(np.maximum(f, 1) / 300) * 3)
+            sign = np.where(band % 2 == 0, 1.0, -1.0) * np.clip((f - 300) / 300, 0, 1)
+            S = S + spread * sign[:, None] * M
+        X = np.stack([M + S, M - S])
     return np.stack([librosa.istft(X[c], hop_length=HOP, length=len(x)) for c in range(2)], axis=1)
 
 
-def process_tone(x, sr, drum_db=0.0, pan_amount=0.6, eq_db=None, progress=None):
+def process_tone(x, sr, drum_db=0.0, pan_amount=0.6, eq_db=None, progress=None, width=1.0, spread=0.0):
     """Drums + stereo + EQ in 20 s chunks (bounded memory), 50 ms crossfades."""
     librosa = _lr()
     high_db = drum_db / 3.0
@@ -164,7 +252,7 @@ def process_tone(x, sr, drum_db=0.0, pan_amount=0.6, eq_db=None, progress=None):
     starts = list(range(0, n, chunk))
     for k, s in enumerate(starts):
         a, b = max(0, s - pad), min(n, s + chunk + pad)
-        y = _process_chunk(x[a:b].astype(np.float32), sr, drum_db, high_db, pan_amount, eq_bins)
+        y = _process_chunk(x[a:b].astype(np.float32), sr, drum_db, high_db, pan_amount, eq_bins, width, spread)
         c0, c1 = max(0, s - xf), min(n, s + chunk + xf)
         w = np.ones(c1 - c0, np.float32)
         if c0 > 0:
@@ -185,10 +273,12 @@ def true_peak_db(x: np.ndarray) -> float:
 
 
 def compress(x, sr, ratio=2.0, target_gr_db=2.5, attack=0.03, release=0.25):
-    """Gentle broadband glue: threshold set so loud passages get ~target_gr_db."""
+    """Gentle broadband glue: threshold set so loud passages get ~target_gr_db. The detector is
+    high-passed at 150 Hz, so bass doesn't pump the mix or get squashed back after an EQ boost."""
     from scipy.ndimage import uniform_filter1d
-    from scipy.signal import lfilter
-    p = uniform_filter1d((x ** 2).mean(axis=1), max(1, int(0.03 * sr)))
+    from scipy.signal import butter, lfilter, sosfilt
+    det = sosfilt(butter(2, 150, "highpass", fs=sr, output="sos"), x, axis=0)
+    p = uniform_filter1d((det ** 2).mean(axis=1), max(1, int(0.03 * sr)))
     lvl = 10 * np.log10(p + 1e-12)
     loud = np.percentile(lvl, 90)
     thr = loud - target_gr_db * ratio / (ratio - 1)
@@ -238,15 +328,17 @@ def loudness(x, sr) -> float:
     return float(pyln.Meter(sr).integrated_loudness(x))
 
 
-def finish(x, sr, lufs, ceiling_db):
+def finish(x, sr, lufs, ceiling_db, glue_db=None, attack=0.03):
     """Glue compression + soft clip (loud targets only), then gain + true-peak limiter,
     iterated to hit `lufs`. Returns (audio, max limiter gain reduction dB, 0)."""
     y = x.astype(np.float64)
     ceil = 10 ** ((ceiling_db - 0.2) / 20)
     cur = loudness(y, sr)
     loud = lufs > -12.5
-    if lufs - cur > 3:
-        y = compress(y, sr, target_gr_db=min(4.0, (lufs - cur) / 2.5))
+    need = min(4.0, (lufs - cur) / 2.5) if lufs - cur > 3 else 0.0
+    gr_db = need if glue_db is None else max(glue_db, need if glue_db > 0 else need * 0.5)
+    if gr_db > 0.3:
+        y = compress(y, sr, target_gr_db=min(6.0, gr_db), attack=attack)
     if loud:
         y = y * 10 ** ((lufs - loudness(y, sr)) / 20)
         y = soft_clip(y, ceil)
@@ -280,6 +372,12 @@ class MasterResult:
     drum_auto: bool = True
     pan_amount: float = 0.0
     eq_db: list = field(default_factory=list)
+    style: str = "general"
+    strength: float = 1.0
+    reference: str = ""
+    reference_lufs: float | None = None
+    advice: str = ""
+    warnings: list = field(default_factory=list)
     preview_before: str = ""
     preview_after: str = ""
     phone_before: str = ""
@@ -287,64 +385,204 @@ class MasterResult:
 
 
 def master_audio(path, out_dir, presets=("stream",), custom_lufs=None, drum="auto", pan_amount=0.6,
-                 eq_strength=0.5, progress=None) -> MasterResult:
+                 eq_strength=0.5, progress=None, style="general", strength=1.0, user_eq=(0.0, 0.0, 0.0),
+                 reference=None, match_ref_loudness=True) -> MasterResult:
+    """style: a STYLES key; strength 0-2 scales the style and the auto EQ; user_eq = (low, mid,
+    high) dB; reference: a song whose tone (and, by default, loudness) to match instead of the
+    built-in commercial average."""
     import soundfile as sf
     from pathlib import Path
-    from .audio_tools import load_audio
+    from .audio_tools import load_audio, to_stereo
 
     say = progress or (lambda f, m: None)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    say(0.02, "读取音频…")
+    say(0.02, _tr("读取音频…"))
     audio, sr = load_audio(str(path))
-    x = audio if audio.ndim == 2 else np.stack([audio, audio], axis=1)
-    x = x[:, :2].astype(np.float32)
+    x = to_stereo(audio)
     if len(x) < sr:
-        raise MasterError("音频太短")
+        raise MasterError(_tr("音频太短"))
     mono = x.mean(axis=1)
 
-    res = MasterResult(before_lufs=loudness(x, sr), before_tp=true_peak_db(x), pan_amount=pan_amount)
-    say(0.08, "分析鼓的音量…")
+    advice = None
+    if style == "auto":
+        from .genre import advise
+        say(0.05, _tr("AI 分析曲风和歌曲特点…"))
+        advice = advise(x, sr)
+        style, strength = advice.style, advice.strength * strength
+    st = STYLES.get(style, STYLES["general"])
+    k = float(np.clip(strength, 0.0, 2.0))
+    res = MasterResult(before_lufs=loudness(x, sr), before_tp=true_peak_db(x), pan_amount=pan_amount,
+                       style=style if style in STYLES else "general", strength=k)
+    if advice is not None:
+        res.advice = advice.line()
+    say(0.08, _tr("分析鼓的音量…"))
     res.drum_ratio_before = drum_ratio(mono, sr)
     if drum == "auto":
         res.drum_db = auto_drum_db(res.drum_ratio_before)
     else:
         res.drum_db, res.drum_auto = float(drum), False
-    say(0.15, "分析频谱…")
-    eq = eq_curve(third_octave_spectrum(mono, sr), eq_strength) if eq_strength > 0 else np.zeros(len(REF_CENTRES))
+    say(0.15, _tr("分析频谱…"))
+    spec = third_octave_spectrum(mono, sr)
+    if reference:
+        say(0.17, _tr("分析参考曲…"))
+        ra, rsr = load_audio(str(reference))
+        rx = to_stereo(ra)
+        eq = ref_eq_curve(spec, third_octave_spectrum(rx.mean(axis=1), rsr), strength=0.7 * max(k, 0.3))
+        res.reference = str(reference)
+        res.reference_lufs = round(loudness(rx, rsr), 1)
+    else:
+        eq = eq_curve(spec, eq_strength * st.get("auto_eq", 1.0) * min(k, 1.0)) if eq_strength > 0 \
+            else np.zeros(len(REF_CENTRES))
+        eq = eq + k * band_curve(st["eq"])
+    eq = eq + user_eq_curve(*user_eq)
     res.eq_db = [round(float(v), 2) for v in eq]
 
-    say(0.2, "调整鼓、声像和 EQ…")
-    y = process_tone(x, sr, res.drum_db, pan_amount, eq, progress=lambda f: say(0.2 + 0.5 * f, "调整鼓、声像和 EQ…"))
+    say(0.2, _tr("调整鼓、声像和 EQ…"))
+    y = process_tone(x, sr, res.drum_db, pan_amount, eq,
+                     progress=lambda f: say(0.2 + 0.5 * f, _tr("调整鼓、声像和 EQ…")))
+    say(0.7, _tr("效果器链：{0}…", st['label']))
+    y = FX.chain(y, sr, st["fx"], k)
+    glue = st["glue"] * k
 
     targets = [p for p in PRESETS if p[0] in presets]
+    if res.reference_lufs is not None and match_ref_loudness:
+        rl = float(np.clip(res.reference_lufs, -18.0, -8.0))
+        targets.append(("ref", _tr("和参考曲一样响（{0:g} LUFS）", rl), rl, -1.0 if rl <= -13 else -1.5))
     if custom_lufs is not None:
-        targets.append(("custom", f"自定义 {custom_lufs:g} LUFS", float(custom_lufs), -1.0 if custom_lufs <= -14 else -2.0))
+        targets.append(("custom", _tr("自定义 {0:g} LUFS", custom_lufs), float(custom_lufs), -1.0 if custom_lufs <= -14 else -2.0))
     if not targets:
         targets = [PRESETS[0]]
     stem = Path(path).stem
     finished = {}
     for i, (key, label, lufs, ceil) in enumerate(targets):
-        say(0.72 + 0.18 * i / len(targets), f"做响度：{label}…")
-        z, gr, frac = finish(y, sr, lufs, ceil)
-        name = {"stream": "流媒体-14LUFS", "apple": "AppleMusic-16LUFS", "loud": "短视频外放-10LUFS"}.get(key, f"自定义{lufs:g}LUFS")
-        p = out / f"{stem}_母带_{name}.wav"
+        say(0.72 + 0.18 * i / len(targets), _tr("做响度：{0}…", label))
+        z, gr, frac = finish(y, sr, lufs, ceil, glue_db=glue, attack=st["attack"])
+        name = {"stream": _tr("流媒体-14LUFS"), "apple": "AppleMusic-16LUFS", "loud": _tr("短视频外放-10LUFS"),
+                "ref": _tr("参考曲响度{0:g}LUFS", lufs)}.get(key, _tr("自定义{0:g}LUFS", lufs))
+        if res.style != "general":
+            name = f"{st['label']}_{name}"
+        p = out / _tr("{0}_母带_{1}.wav", stem, name)
         sf.write(str(p), z, sr, subtype="PCM_24")
         res.outputs[key] = str(p)
         L, tp = loudness(z, sr), true_peak_db(z)
         res.after[key] = (round(L, 1), round(tp, 1), round(tp - L, 1))
         finished[key] = (z, lufs)
 
-    say(0.92, "生成对比试听…")
+    say(0.92, _tr("生成对比试听…"))
     key0 = targets[0][0]
     z, lufs0 = finished[key0]
     # loudness-matched: the original at the same LUFS (only gain + limiter), so the A/B is fair
     orig, _, _ = finish(x, sr, lufs0, -1.0) if lufs0 <= -13 else finish(x, sr, lufs0, targets[0][3])
+    try:
+        from .genre import check
+        res.warnings = check(orig, z, sr)
+    except Exception:
+        pass
     for attr, sig in (("preview_before", orig), ("preview_after", z),
                       ("phone_before", phone_sim(orig, sr)), ("phone_after", phone_sim(z, sr))):
-        p = out / {"preview_before": "试听_原曲_响度对齐.mp3", "preview_after": "试听_母带后.mp3",
-                   "phone_before": "试听_手机外放_原曲.mp3", "phone_after": "试听_手机外放_母带后.mp3"}[attr]
+        p = out / {"preview_before": _tr("试听_原曲_响度对齐.mp3"), "preview_after": _tr("试听_母带后.mp3"),
+                   "phone_before": _tr("试听_手机外放_原曲.mp3"), "phone_after": _tr("试听_手机外放_母带后.mp3")}[attr]
         sf.write(str(p), np.clip(sig, -1, 1), sr, format="MP3")
         setattr(res, attr, str(p))
-    say(1.0, "完成")
+    say(1.0, _tr("完成"))
     return res
+
+
+# ------------------------------------------------------------------ quick style comparison
+def loudest_window(mono, sr, seconds=30.0):
+    """Start (s) of the loudest `seconds`-long stretch (usually the chorus)."""
+    n = int(seconds * sr)
+    if len(mono) <= n:
+        return 0.0
+    hop = int(sr)
+    e = np.array([(mono[i:i + hop] ** 2).mean() for i in range(0, len(mono) - hop, hop)])
+    k = int(seconds)
+    win = np.convolve(e, np.ones(k), mode="valid")
+    return float(np.argmax(win))
+
+
+def style_previews(path, out_dir, strength=1.0, user_eq=(0.0, 0.0, 0.0), reference=None, drum="auto",
+                   pan_amount=0.6, eq_strength=0.5, seconds=30.0, lufs=-14.0, progress=None):
+    """Render the loudest `seconds` of the song in every style (plus the untouched original and,
+    if given, the reference match), all at the same loudness, for instant A/B switching.
+    Analysis (drums, spectrum) uses the whole song, so each excerpt sounds as the full export would.
+    Returns ([(label, mp3 path, warnings)], start seconds, genre.Advice or None)."""
+    import soundfile as sf
+    from pathlib import Path
+    from .audio_tools import load_audio, to_stereo
+
+    say = progress or (lambda f, m: None)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    say(0.02, _tr("读取音频…"))
+    audio, sr = load_audio(str(path))
+    x = to_stereo(audio)
+    mono = x.mean(axis=1)
+    k = float(np.clip(strength, 0.0, 2.0))
+    say(0.08, _tr("分析鼓和频谱…"))
+    d_db = auto_drum_db(drum_ratio(mono, sr)) if drum == "auto" else float(drum)
+    spec = third_octave_spectrum(mono, sr)
+    auto_eq = eq_curve(spec, eq_strength * min(k, 1.0)) if eq_strength > 0 else np.zeros(len(REF_CENTRES))
+    ueq = user_eq_curve(*user_eq)
+
+    t0 = loudest_window(mono, sr, seconds)
+    a, b = int(t0 * sr), int(min(len(x), (t0 + seconds) * sr))
+    pad = int(2 * sr)
+    pa, pb = max(0, a - pad), min(len(x), b + pad)
+    seg = x[pa:pb]
+    fade = int(0.5 * sr)
+
+    def cut(z):
+        z = z[a - pa:a - pa + (b - a)].copy()
+        ramp = np.linspace(0, 1, fade)[:, None]
+        z[:fade] *= ramp
+        z[-fade:] *= ramp[::-1]
+        return z
+
+    advice = None
+    try:
+        from .genre import advise
+        say(0.1, _tr("AI 分析曲风…"))
+        advice = advise(x, sr)
+    except Exception:
+        pass
+    jobs = [(_tr("原曲"), None)] + [(st["label"], key) for key, st in STYLES.items()]
+    ref_eq = None
+    if reference:
+        ra, rsr = load_audio(str(reference))
+        rx = to_stereo(ra)
+        ref_eq = ref_eq_curve(spec, third_octave_spectrum(rx.mean(axis=1), rsr), strength=0.7 * max(k, 0.3))
+        jobs.append((_tr("参考曲匹配"), "ref"))
+    say(0.25, _tr("压鼓、收拢声像…"))
+    y0 = process_tone(seg, sr, d_db, pan_amount, None)          # style-independent part, once
+
+    def render(item):
+        i, (label, key) = item
+        if key is None:
+            z, _, _ = finish(seg, sr, lufs, -1.0)
+        else:
+            st = STYLES["general"] if key == "ref" else STYLES[key]
+            eq = (ref_eq if key == "ref" else auto_eq * st.get("auto_eq", 1.0) + k * band_curve(st["eq"])) + ueq
+            y = process_tone(y0, sr, 0.0, 0.0, eq)                                  # EQ only
+            y = FX.chain(y, sr, st["fx"], k)
+            z, _, _ = finish(y, sr, lufs, -1.0, glue_db=st["glue"] * k, attack=st["attack"])
+        p = out / _tr("风格试听_{0}_{1}.mp3", i, label)
+        zc = np.clip(cut(z), -1, 1)
+        sf.write(str(p), zc, sr, format="MP3")
+        return label, str(p), zc
+
+    from concurrent.futures import ThreadPoolExecutor
+    res, done = [None] * len(jobs), 0
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        futs = {ex.submit(render, it): it[0] for it in enumerate(jobs)}
+        from concurrent.futures import as_completed
+        for f in as_completed(futs):
+            res[futs[f]] = f.result()
+            done += 1
+            say(0.35 + 0.63 * done / len(jobs), _tr("渲染试听 {0}/{1}…", done, len(jobs)))
+    from .genre import check
+    ref = res[0][2]
+    items = [(label, p, [] if j == 0 else check(ref, zc, sr)) for j, (label, p, zc) in enumerate(res)]
+    say(1.0, _tr("完成"))
+    return items, t0, advice

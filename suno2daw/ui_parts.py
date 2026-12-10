@@ -1,13 +1,14 @@
 """HTML / SVG pieces for the web UI ("studio dark" look). No gradio import here."""
 from __future__ import annotations
 
-import html
-import math
+from .i18n import tr as _tr
 
 import html
 import json
+import math
 
 import numpy as np
+from pathlib import Path
 import soundfile as sf
 
 # palette
@@ -67,11 +68,11 @@ def stats_html(items) -> str:
 
 
 EMPTY_STATS = stats_html([
-    ("DAW 工程速度设成", "—", "BPM", "锁定后显示", True),
-    ("原曲速度漂移", "—", "BPM", "原曲每一段的速度范围", False),
-    ("锁定后拍点误差", "—", "ms", "越小越准", False),
-    ("小节对齐", "—", "", "小节第一拍对上小节线", False),
-    ("调性", "—", "", "锁定后显示", False),
+    (_tr("DAW 工程速度设成"), "—", "BPM", _tr("锁定后显示"), True),
+    (_tr("原曲速度漂移"), "—", "BPM", _tr("原曲每一段的速度范围"), False),
+    (_tr("锁定后拍点误差"), "—", "ms", _tr("越小越准"), False),
+    (_tr("小节对齐"), "—", "", _tr("小节第一拍对上小节线"), False),
+    (_tr("调性"), "—", "", _tr("锁定后显示"), False),
 ])
 
 
@@ -90,7 +91,7 @@ def wave_svg(path: str, first_beat: float, spb: float, free=(), pad: float = 0.0
     try:
         y, sr = sf.read(path, always_2d=True, dtype="float32")
     except Exception:
-        return empty_panel("波形读取失败", height)
+        return empty_panel(_tr("波形读取失败"), height)
     mono = np.abs(y.mean(axis=1))
     dur = len(mono) / sr
     bins = 260
@@ -98,8 +99,7 @@ def wave_svg(path: str, first_beat: float, spb: float, free=(), pad: float = 0.0
     peaks = np.array([mono[a:b].max() if b > a else 0.0 for a, b in zip(edges[:-1], edges[1:])])
     peaks = peaks / (peaks.max() + 1e-9)
     px = lambda t: t / dur * width  # noqa: E731
-    parts = [f'<svg viewBox="0 0 {width} {height}" preserveAspectRatio="none" class="tt-wave" '
-             f'role="img" aria-label="锁定后的波形、拍子网格和保留原样的段落">']
+    parts = [_tr("<svg viewBox=\"0 0 {0} {1}\" preserveAspectRatio=\"none\" class=\"tt-wave\" role=\"img\" aria-label=\"锁定后的波形、拍子网格和保留原样的段落\">", width, height)]
     for a, b in free:                                   # kept-as-played spans (original time + pad)
         parts.append(f'<rect x="{px(a + pad):.1f}" y="0" width="{max(1, px(b - a)):.1f}" '
                      f'height="{height}" fill="#ffffff" fill-opacity="0.10"></rect>')
@@ -118,7 +118,7 @@ def wave_svg(path: str, first_beat: float, spb: float, free=(), pad: float = 0.0
         a = max(1.0, p * (mid - 4))
         d.append(f"M{x:.1f},{mid - a:.1f}V{mid + a:.1f}")
     parts.append(f'<path d="{"".join(d)}" stroke="#CFCBC3" stroke-opacity="0.8" stroke-width="2.4"></path>')
-    for t, name in key_changes or []:                   # key changes (locked-file time)
+    for t, _name in key_changes or []:                   # key changes (locked-file time)
         x = px(t)
         parts.append(f'<line x1="{x:.1f}" y1="0" x2="{x:.1f}" y2="{height}" stroke="{GOOD}" '
                      f'stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"></line>')
@@ -127,10 +127,9 @@ def wave_svg(path: str, first_beat: float, spb: float, free=(), pad: float = 0.0
                  f'stroke-width="2.5" vector-effect="non-scaling-stroke" style="display:none"></line>')
     parts.append("</svg>")
     ticks = "".join(f"<span>{_fmt_time(dur * q / 4)}</span>" for q in range(5))
-    legend = (f'<div class="tt-legend"><span><i style="background:{ACCENT};opacity:.6"></i>拍子网格（亮线 = 小节线）</span>'
-              f'<span><i style="background:#3A3D45"></i>保留原样的段落</span>'
-              + (f'<span><i style="background:{GOOD}"></i>转调</span>' if key_changes else '') +
-              f'<span><i style="background:#fff"></i>播放位置（A、B 都会同步，点波形可跳转）</span></div>')
+    legend = (_tr("<div class=\"tt-legend\"><span><i style=\"background:{0};opacity:.6\"></i>拍子网格（亮线 = 小节线）</span><span><i style=\"background:#3A3D45\"></i>保留原样的段落</span>", ACCENT)
+              + (_tr("<span><i style=\"background:{0}\"></i>转调</span>", GOOD) if key_changes else '') +
+              _tr("<span><i style=\"background:#fff\"></i>播放位置（A、B 都会同步，点波形可跳转）</span></div>"))
     src, dst = time_map if time_map else ([0.0, dur], [0.0, dur])
     keytags = "".join(f'<span class="tt-keytag" style="left:{t / dur * 100:.2f}%">→ {esc(n)}</span>'
                       for t, n in (key_changes or []))
@@ -148,24 +147,45 @@ def timbre_html(timbres: dict) -> str:
     rows = []
     for stem, t in timbres.items():
         if t.silent:
-            main, alt, ch = "几乎没有声音", "", ""
+            main, alt, ch = _tr("几乎没有声音"), "", ""
         else:
             main = esc(t.name)
             alt = esc(t.candidates[1][0]) if len(t.candidates) > 1 and " / " not in t.name else ""
-            ch = "，".join(f"{fmt_time(x)} 像 {esc(lab)}" for x, lab in t.changes[:4])
+            ch = _tr("，").join(_tr("{0} 像 {1}", fmt_time(x), esc(lab)) for x, lab in t.changes[:4])
         rows.append(f"<tr><td class='tt-tstem'>{esc(stem)}</td><td class='tt-tmain'>{main}</td>"
                     f"<td>{alt}</td><td>{ch}</td></tr>")
-    return (f"<div class='tt-panel'><div class='tt-panel-head'><span>每条分轨的音色（听感像什么）</span></div>"
-            f"<p class='tt-tnote'>导入 DAW 时，在你自己的音源库里找同类音色就行；MIDI 轨道名和 GM 音色已按此设置。</p>"
-            f"<div class='tt-tscroll'><table class='tt-timbre'><thead><tr><th>分轨</th><th>听感最像</th><th>其次</th>"
-            f"<th>听起来不一样的段落</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div></div>")
+    return (_tr("<div class='tt-panel'><div class='tt-panel-head'><span>每条分轨的音色（听感像什么）</span></div><p class='tt-tnote'>导入 DAW 时，在你自己的音源库里找同类音色就行；MIDI 轨道名和 GM 音色已按此设置。</p><div class='tt-tscroll'><table class='tt-timbre'><thead><tr><th>分轨</th><th>听感最像</th><th>其次</th><th>听起来不一样的段落</th></tr></thead><tbody>{0}</tbody></table></div></div>", ''.join(rows)))
+
+
+def stemmix_html(res) -> str:
+    """Table of what the stem balancer did, plus a plain summary."""
+    rows = []
+    for st in res.stems:
+        name = esc(Path(st.path).stem)
+        if st.silent:
+            change, cls = _tr("几乎没有声音，没动"), ""
+        elif abs(st.gain_db) < 0.3:
+            change, cls = _tr("比例正常，保持原样"), ""
+        elif st.gain_db < 0:
+            change, cls = _tr("调小 {0:.1f} dB", -st.gain_db), "tt-down"
+        else:
+            change, cls = _tr("调大 {0:.1f} dB", st.gain_db), "tt-up"
+        before = "—" if st.silent else f"{st.lufs_before:.1f}"
+        rows.append(f"<tr><td class='tt-tstem'>{name}</td><td class='tt-tmain'>{esc(st.label)}</td>"
+                    f"<td>{before}</td><td class='{cls}'>{change}</td></tr>")
+    lines = []
+    if res.vocal_ratio_before is not None:
+        lines.append(_tr("人声比伴奏：配平前 {0:+.1f} dB → 配平后 {1:+.1f} dB（0 = 主唱和整个伴奏差不多响；明显低于 0 人声容易被埋）。", res.vocal_ratio_before, res.vocal_ratio_after))
+    lines += res.notes
+    note = "".join(f"<p class='tt-tnote'>{esc(t)}</p>" for t in lines)
+    return (_tr("<div class='tt-panel'><div class='tt-panel-head'><span>每条分轨的调整</span><span style='color:{0}'>响度单位 LUFS，只修明显偏离常规比例的轨</span></div>{1}<div class='tt-tscroll'><table class='tt-timbre'><thead><tr><th>文件</th><th>识别为</th><th>原始响度</th><th>调整</th></tr></thead><tbody>{2}</tbody></table></div></div>", FAINT, note, ''.join(rows)))
 
 
 def eq_svg(eq_db, width: int = 1000, height: int = 150) -> str:
     """EQ correction per 1/3 octave as a line around 0 dB."""
     from .master import REF_CENTRES
     if not eq_db:
-        return empty_panel("母带后显示 EQ 调整", height + 40)
+        return empty_panel(_tr("母带后显示 EQ 调整"), height + 40)
     lo, hi = np.log2(25), np.log2(20000)
     px = lambda f: (np.log2(f) - lo) / (hi - lo) * width  # noqa: E731
     span = max(4.0, max(abs(v) for v in eq_db))
@@ -174,14 +194,10 @@ def eq_svg(eq_db, width: int = 1000, height: int = 150) -> str:
     grid = "".join(f'<line x1="{px(f):.1f}" y1="0" x2="{px(f):.1f}" y2="{height}" stroke="{LINE}"></line>'
                    for f in (100, 1000, 10000))
     zero = f'<line x1="0" y1="{height / 2}" x2="{width}" y2="{height / 2}" stroke="#3A3D45"></line>'
-    svg = (f'<svg viewBox="0 0 {width} {height}" preserveAspectRatio="none" class="tt-wave" style="height:{height}px" '
-           f'role="img" aria-label="EQ 调整曲线">{grid}{zero}'
-           f'<polyline points="{pts}" fill="none" stroke="{ACCENT}" stroke-width="2.5" '
-           f'vector-effect="non-scaling-stroke"></polyline></svg>')
+    svg = (_tr("<svg viewBox=\"0 0 {0} {1}\" preserveAspectRatio=\"none\" class=\"tt-wave\" style=\"height:{2}px\" role=\"img\" aria-label=\"EQ 调整曲线\">{3}{4}<polyline points=\"{5}\" fill=\"none\" stroke=\"{6}\" stroke-width=\"2.5\" vector-effect=\"non-scaling-stroke\"></polyline></svg>", width, height, height, grid, zero, pts, ACCENT))
     ticks = "".join(f'<span style="position:absolute;left:{px(f) / width * 100:.1f}%;transform:translateX(-50%)">{t}</span>'
                     for f, t in ((100, "100 Hz"), (1000, "1 kHz"), (10000, "10 kHz")))
-    legend = (f'<div class="tt-legend"><span><i style="background:{ACCENT}"></i>EQ 调整（上 = 提升，下 = 衰减，'
-              f'满格 ±{span:.0f} dB）</span></div>')
+    legend = (_tr("<div class=\"tt-legend\"><span><i style=\"background:{0}\"></i>EQ 调整（上 = 提升，下 = 衰减，满格 ±{1:.0f} dB）</span></div>", ACCENT, span))
     return (f'<div class="tt-panel">{legend}{svg}'
             f'<div class="tt-axis" style="position:relative;height:18px;display:block">{ticks}</div></div>')
 
@@ -193,7 +209,7 @@ def dual_tempo_svg(before, after, target: float, width: int = 1000, height: int 
     xb, yb = before
     xa, ya = after
     if not xb:
-        return empty_panel("锁定后显示速度曲线", height + 40)
+        return empty_panel(_tr("锁定后显示速度曲线"), height + 40)
 
     def smooth(xs, ys, win=6.0, gap=2.5, trim=1.5, min_len=5.0):
         """Trimmed mean over `win` seconds (beat times come in 20 ms steps, so a median
@@ -225,7 +241,7 @@ def dual_tempo_svg(before, after, target: float, width: int = 1000, height: int 
     allv = [v for _, ys in sb + sa for v in ys] + [target]
     lo, hi = float(np.percentile(allv, 2)), float(np.percentile(allv, 98))
     lo, hi = min(lo, target), max(hi, target)
-    span = max(hi - lo, target * 0.04)
+    span = max(hi - lo, target * 0.12)  # at least ±6%, so beat-tracker jitter on a steady song reads as flat
     mid = (hi + lo) / 2
     lo, hi = mid - span * 0.6, mid + span * 0.6
     x1 = max(list(xb) + list(xa) + [b for _, b in free] + [1.0])
@@ -237,8 +253,7 @@ def dual_tempo_svg(before, after, target: float, width: int = 1000, height: int 
 
     shade = "".join(f'<rect x="{px(a):.1f}" y="0" width="{max(1.0, px(b) - px(a)):.1f}" height="{height}" '
                     f'fill="#3A3D45" fill-opacity="0.35"></rect>' for a, b in free)
-    parts = [f'<svg viewBox="0 0 {width} {height}" preserveAspectRatio="none" class="tt-curve" '
-             f'role="img" aria-label="速度曲线：原曲和锁定后">',
+    parts = [_tr("<svg viewBox=\"0 0 {0} {1}\" preserveAspectRatio=\"none\" class=\"tt-curve\" role=\"img\" aria-label=\"速度曲线：原曲和锁定后\">", width, height),
              shade,
              f'<line x1="0" y1="{py(target):.1f}" x2="{width}" y2="{py(target):.1f}" stroke="#3A3E48" '
              f'stroke-dasharray="5 6"></line>']
@@ -250,11 +265,9 @@ def dual_tempo_svg(before, after, target: float, width: int = 1000, height: int 
                      f'vector-effect="non-scaling-stroke"></path>')
     parts.append("</svg>")
     ticks = "".join(f"<span>{_fmt_time(x1 * q / 3)}</span>" for q in range(4))
-    head = (f'<div class="tt-panel-head"><span>速度曲线</span><span class="tt-legend">'
-            f'<span><i style="background:{ACCENT}"></i>原曲</span>'
-            f'<span><i style="background:{GOOD}"></i>锁定后（实测）</span>'
-            + (f'<span><i style="background:#3A3D45"></i>保留原样（没锁）</span>' if free else '') +
-            f'<span style="color:{FAINT}">虚线 = {target:g} BPM · 范围 {lo:.1f}–{hi:.1f}</span></span></div>')
+    head = (_tr("<div class=\"tt-panel-head\"><span>速度曲线</span><span class=\"tt-legend\"><span><i style=\"background:{0}\"></i>原曲</span><span><i style=\"background:{1}\"></i>锁定后（实测）</span>", ACCENT, GOOD)
+            + (_tr("<span><i style=\"background:#3A3D45\"></i>保留原样（没锁）</span>") if free else '') +
+            _tr("<span style=\"color:{0}\">虚线 = {1:g} BPM · 范围 {2:.1f}–{3:.1f}</span></span></div>", FAINT, target, lo, hi))
     return f'<div class="tt-panel">{head}{"".join(parts)}<div class="tt-axis">{ticks}</div></div>'
 
 
@@ -268,15 +281,15 @@ def smoothed_range(curve, w: int = 16):
     return float(ys.min()), float(ys.max())
 
 
-def report_html(lines, title: str = "报告") -> str:
+def report_html(lines, title: str = _tr("报告")) -> str:
     items = []
     for ln in lines:
         if not ln.strip():
             continue
         color = MUTED
-        if ln.startswith("诊断") or "完成" in ln:
+        if ln.startswith(_tr("诊断")) or _tr("完成") in ln:
             color = GOOD
-        if ln.startswith(("注意", "不锁定", "出错")):
+        if ln.startswith((_tr("注意"), _tr("不锁定"), _tr("出错"))):
             color = WARN
         items.append(f'<li><i style="background:{color}"></i><span>{esc(ln)}</span></li>')
     return f'<div class="tt-panel tt-report"><div class="tt-panel-head"><span>{esc(title)}</span></div><ul>{"".join(items)}</ul></div>'
@@ -287,7 +300,7 @@ def error_html(msg: str) -> str:
 
 
 def svg_chart(xs, ys, title: str, y_unit: str, min_span: float = 0.0,
-              empty_text: str = "暂无数据") -> str:
+              empty_text: str = _tr("暂无数据")) -> str:
     """Single-series line chart in the dark look (used for MIDI tempo maps)."""
     W, H, L, R, T, B = 640, 230, 56, 14, 34, 34
     if not xs:
@@ -321,7 +334,7 @@ def svg_chart(xs, ys, title: str, y_unit: str, min_span: float = 0.0,
         parts.append(f'<text x="{L - 6}" y="{py(t) + 4:.1f}" text-anchor="end" fill="{FAINT}">{t:g}</text>')
     for t in ticks(x0, x1, 8):
         parts.append(f'<text x="{px(t):.1f}" y="{H - B + 16}" text-anchor="middle" fill="{FAINT}">{t:g}</text>')
-    parts.append(f'<text x="{W - R}" y="{H - 4}" text-anchor="end" fill="{FAINT}">时间（秒）</text>')
+    parts.append(_tr("<text x=\"{0}\" y=\"{1}\" text-anchor=\"end\" fill=\"{2}\">时间（秒）</text>", W - R, H - 4, FAINT))
     parts.append(f'<text x="12" y="{T - 8}" fill="{FAINT}">{esc(y_unit)}</text>')
     pts = " ".join(f"{px(x):.1f},{py(y):.1f}" for x, y in zip(xs, ys))
     parts.append(f'<polyline points="{pts}" fill="none" stroke="{ACCENT}" stroke-width="2" stroke-linejoin="round" />')
@@ -329,168 +342,53 @@ def svg_chart(xs, ys, title: str, y_unit: str, min_span: float = 0.0,
     return f'<div class="tt-panel">{"".join(parts)}</div>'
 
 
-CSS = f"""
-.gradio-container {{ max-width: none !important; padding: 0 !important; background: {BG} !important; }}
-.gradio-container, .gradio-container * {{ font-family: 'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC',system-ui,sans-serif; }}
-footer {{ display: none !important; }}
-#tt-shell {{ gap: 0 !important; min-height: 100vh; flex-wrap: wrap; }}
-#tt-side {{ background: {BG}; border-right: 1px solid #1F2128; padding: 24px 16px !important;
-           flex: 0 0 250px !important; max-width: 250px !important; min-width: 220px !important; gap: 22px !important;
-           align-self: stretch !important; min-height: 100vh; }}
-.tt-html {{ padding: 0 !important; border: none !important; background: transparent !important; box-shadow: none !important; }}
-.tt-html .html-container, .tt-html > .prose {{ padding: 0 !important; }}
-#tt-main {{ padding: 28px 36px 40px !important; gap: 18px !important; flex: 999 1 640px !important; min-width: 0 !important; }}
-.tt-logo {{ display: flex; align-items: center; gap: 10px; padding: 0 8px; color: {ACCENT}; }}
-.tt-logo span {{ font-family: {NUM_FONT} !important; font-size: 19px; font-weight: 700; color: {TEXT_HI}; }}
-#tt-nav {{ background: transparent !important; border: none !important; padding: 0 !important; }}
-#tt-nav .wrap {{ display: flex; flex-direction: column; gap: 4px; }}
-#tt-nav label {{ background: transparent !important; border: none !important; box-shadow: none !important;
-                 color: #A3A09A !important; padding: 10px 12px 10px 18px !important; border-radius: 8px !important;
-                 font-size: 14px !important; position: relative; cursor: pointer; width: 100%; }}
-#tt-nav label input {{ display: none !important; }}
-#tt-nav label:hover {{ background: #16181D !important; color: {TEXT_HI} !important; }}
-#tt-nav label.selected, #tt-nav label:has(input:checked) {{ background: #1C1E24 !important; color: {TEXT_HI} !important; }}
-#tt-nav label.selected::after, #tt-nav label:has(input:checked)::after {{ content: ""; position: absolute; left: 6px; top: 50%;
-                 width: 3px; height: 18px; margin-top: -9px; border-radius: 2px; background: {ACCENT}; }}
-#tt-nav label:nth-child(1) {{ margin-top: 24px; }}
-#tt-nav label:nth-child(3) {{ margin-top: 42px; }}
-#tt-nav label:nth-child(1)::before, #tt-nav label:nth-child(3)::before {{ position: absolute; left: 12px; top: -22px;
-                 font-size: 11px; letter-spacing: .12em; color: {FAINT}; }}
-#tt-nav label:nth-child(1)::before {{ content: "音频对齐"; }}
-#tt-nav label:nth-child(3)::before {{ content: "MIDI 对齐"; }}
-.tt-status {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 10px; padding: 14px; display: flex;
-              flex-direction: column; gap: 8px; font-size: 12px; color: {MUTED}; }}
-.tt-status div {{ display: flex; justify-content: space-between; gap: 10px; }}
-.tt-head h1 {{ margin: 0 0 6px; font-size: 28px; font-weight: 700; color: {TEXT_HI}; }}
-.tt-head p {{ margin: 0; font-size: 14px; color: {MUTED}; }}
-.tt-stats {{ display: flex; flex-wrap: wrap; gap: 14px; }}
-.tt-stat {{ flex: 1 1 150px; min-width: 0; background: {PANEL}; border: 1px solid {LINE}; border-radius: 12px;
-            padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }}
-.tt-stat-label {{ font-size: 12px; color: {MUTED}; letter-spacing: .04em; }}
-.tt-stat-value {{ font-family: {NUM_FONT} !important; font-size: 30px; font-weight: 600; line-height: 1.1; white-space: nowrap; }}
-.tt-stat-value.tt-long {{ font-size: 19px; }}
-.tt-stat-value small {{ font-size: 14px; color: {MUTED}; font-weight: 500; margin-left: 6px; }}
-.tt-stat-note {{ font-size: 12px; color: #8A877F; }}
-.tt-panel {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 12px; padding: 16px 20px;
-             display: flex; flex-direction: column; gap: 10px; color: {TEXT}; }}
-.tt-panel-head {{ display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 14px;
-                  color: {TEXT_HI}; font-weight: 500; }}
-.tt-legend {{ display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: {MUTED}; font-weight: 400; }}
-.tt-legend span {{ display: flex; align-items: center; gap: 6px; }}
-.tt-legend i {{ display: inline-block; width: 12px; height: 3px; border-radius: 2px; }}
-.tt-wave {{ width: 100%; height: 120px; display: block; }}
-.tt-wavewrap {{ position: relative; cursor: pointer; }}
-.tt-phlabel {{ position: absolute; top: -2px; transform: translateX(6px); white-space: nowrap;
-  font: 600 11px/1.4 {NUM_FONT}, system-ui, sans-serif; color: #fff; background: rgba(14,15,18,.85);
-  border: 1px solid #3A3D45; border-radius: 4px; padding: 1px 6px; pointer-events: none; display: none; }}
-.tt-timbre {{ width: 100%; border-collapse: collapse; font-size: 14px; border: none !important; background: transparent !important; }}
-.tt-timbre tr, .tt-timbre thead, .tt-timbre tbody {{ background: transparent !important; border: none !important; }}
-.tt-timbre th {{ border-left: none !important; border-right: none !important; border-top: none !important; background: transparent !important; text-align: left; color: {MUTED}; font-weight: 500; padding: 6px 10px; border-bottom: 1px solid {LINE}; white-space: nowrap; }}
-.tt-timbre td {{ border-left: none !important; border-right: none !important; border-top: none !important; background: transparent !important; padding: 8px 10px; border-bottom: 1px solid {LINE}; color: {TEXT_HI}; vertical-align: top; }}
-.tt-tstem {{ white-space: nowrap; color: {MUTED} !important; }}
-.tt-tmain {{ color: {ACCENT} !important; font-weight: 600; white-space: nowrap; }}
-.tt-timbre td:nth-child(3) {{ white-space: nowrap; }}
-.tt-tnote {{ color: {MUTED}; font-size: 13px; margin: 0 0 8px; }}
-.tt-tscroll {{ overflow-x: auto; }}
-.tt-keytag {{ position: absolute; bottom: 2px; transform: translateX(4px); white-space: nowrap;
-  font: 600 11px/1.4 system-ui, sans-serif; color: {GOOD}; pointer-events: none;
-  background: rgba(14,15,18,.85); border-radius: 4px; padding: 0 5px; }}
-.tt-phlabel.tt-right {{ transform: translateX(calc(-100% - 6px)); }}
-.tt-curve {{ width: 100%; height: 170px; display: block; }}
-.tt-axis {{ display: flex; justify-content: space-between; font-size: 11px; color: {FAINT}; font-family: {MONO_FONT} !important; }}
-.tt-report ul {{ margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }}
-.tt-report li {{ display: flex; gap: 10px; font-size: 13px; line-height: 1.6; color: #CFCBC3; }}
-.tt-report li i {{ flex: none; width: 7px; height: 7px; border-radius: 50%; margin-top: 8px; }}
-.tt-empty {{ display: flex; align-items: center; justify-content: center; color: {FAINT}; font-size: 13px;
-             border: 1px dashed #333741; border-radius: 12px; background: {PANEL}; }}
-.tt-error {{ color: {WARN}; border-color: #5A3A2C; }}
-.tt-card {{ background: {PANEL} !important; border: 1px solid {LINE} !important; border-radius: 12px !important; }}
-#tt-main .prose, #tt-main .md {{ color: {TEXT}; }}
-#tt-main .prose h3 {{ color: {TEXT_HI}; }}
+CSS = _tr("\n.gradio-container {{ max-width: none !important; padding: 0 !important; background: {0} !important; }}\n.gradio-container, .gradio-container * {{ font-family: 'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC',system-ui,sans-serif; }}\nfooter {{ display: none !important; }}\n#tt-shell {{ gap: 0 !important; min-height: 100vh; flex-wrap: wrap; }}\n#tt-side {{ background: {1}; border-right: 1px solid #1F2128; padding: 24px 16px !important;\n           flex: 0 0 250px !important; max-width: 250px !important; min-width: 220px !important; gap: 22px !important;\n           align-self: stretch !important; min-height: 100vh; }}\n.tt-html {{ padding: 0 !important; border: none !important; background: transparent !important; box-shadow: none !important; }}\n.tt-html .html-container, .tt-html > .prose {{ padding: 0 !important; }}\n#tt-main {{ padding: 28px 36px 40px !important; gap: 18px !important; flex: 999 1 640px !important; min-width: 0 !important; }}\n.tt-logo {{ display: flex; align-items: center; gap: 10px; padding: 0 8px; color: {2}; }}\n.tt-logo span {{ font-family: {3} !important; font-size: 19px; font-weight: 700; color: {4}; }}\n#tt-nav {{ background: transparent !important; border: none !important; padding: 0 !important; }}\n#tt-nav .wrap {{ display: flex; flex-direction: column; gap: 4px; }}\n#tt-nav label {{ background: transparent !important; border: none !important; box-shadow: none !important;\n                 color: #A3A09A !important; padding: 10px 12px 10px 18px !important; border-radius: 8px !important;\n                 font-size: 14px !important; position: relative; cursor: pointer; width: 100%; }}\n#tt-nav label input {{ display: none !important; }}\n#tt-nav label:hover {{ background: #16181D !important; color: {5} !important; }}\n#tt-nav label.selected, #tt-nav label:has(input:checked) {{ background: #1C1E24 !important; color: {6} !important; }}\n#tt-nav label.selected::after, #tt-nav label:has(input:checked)::after {{ content: \"\"; position: absolute; left: 6px; top: 50%;\n                 width: 3px; height: 18px; margin-top: -9px; border-radius: 2px; background: {7}; }}\n#tt-nav label:nth-child(1) {{ margin-top: 24px; }}\n#tt-nav label:nth-child(4) {{ margin-top: 42px; }}\n#tt-nav label:nth-child(1)::before, #tt-nav label:nth-child(4)::before {{ position: absolute; left: 12px; top: -22px;\n                 font-size: 11px; letter-spacing: .12em; color: {8}; }}\n#tt-nav label:nth-child(1)::before {{ content: \"音频处理\"; }}\n#tt-nav label:nth-child(4)::before {{ content: \"MIDI 对齐\"; }}\n.tt-status {{ background: {9}; border: 1px solid {10}; border-radius: 10px; padding: 14px; display: flex;\n              flex-direction: column; gap: 8px; font-size: 12px; color: {11}; }}\n.tt-status div {{ display: flex; justify-content: space-between; gap: 10px; }}\n.tt-head h1 {{ margin: 0 0 6px; font-size: 28px; font-weight: 700; color: {12}; }}\n.tt-head p {{ margin: 0; font-size: 14px; color: {13}; }}\n.tt-stats {{ display: flex; flex-wrap: wrap; gap: 14px; }}\n.tt-stat {{ flex: 1 1 150px; min-width: 0; background: {14}; border: 1px solid {15}; border-radius: 12px;\n            padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }}\n.tt-stat-label {{ font-size: 12px; color: {16}; letter-spacing: .04em; }}\n.tt-stat-value {{ font-family: {17} !important; font-size: 30px; font-weight: 600; line-height: 1.1; white-space: nowrap; }}\n.tt-stat-value.tt-long {{ font-size: 19px; }}\n.tt-stat-value small {{ font-size: 14px; color: {18}; font-weight: 500; margin-left: 6px; }}\n.tt-stat-note {{ font-size: 12px; color: #8A877F; }}\n.tt-panel {{ background: {19}; border: 1px solid {20}; border-radius: 12px; padding: 16px 20px;\n             display: flex; flex-direction: column; gap: 10px; color: {21}; }}\n.tt-panel-head {{ display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 14px;\n                  color: {22}; font-weight: 500; }}\n.tt-legend {{ display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: {23}; font-weight: 400; }}\n.tt-legend span {{ display: flex; align-items: center; gap: 6px; }}\n.tt-legend i {{ display: inline-block; width: 12px; height: 3px; border-radius: 2px; }}\n.tt-wave {{ width: 100%; height: 120px; display: block; }}\n.tt-wavewrap {{ position: relative; cursor: pointer; }}\n.tt-phlabel {{ position: absolute; top: -2px; transform: translateX(6px); white-space: nowrap;\n  font: 600 11px/1.4 {24}, system-ui, sans-serif; color: #fff; background: rgba(14,15,18,.85);\n  border: 1px solid #3A3D45; border-radius: 4px; padding: 1px 6px; pointer-events: none; display: none; }}\n.tt-timbre {{ width: 100%; border-collapse: collapse; font-size: 14px; border: none !important; background: transparent !important; }}\n.tt-timbre tr, .tt-timbre thead, .tt-timbre tbody {{ background: transparent !important; border: none !important; }}\n.tt-timbre th {{ border-left: none !important; border-right: none !important; border-top: none !important; background: transparent !important; text-align: left; color: {25}; font-weight: 500; padding: 6px 10px; border-bottom: 1px solid {26}; white-space: nowrap; }}\n.tt-timbre td {{ border-left: none !important; border-right: none !important; border-top: none !important; background: transparent !important; padding: 8px 10px; border-bottom: 1px solid {27}; color: {28}; vertical-align: top; }}\n.tt-tstem {{ white-space: nowrap; color: {29} !important; }}\n.tt-tmain {{ color: {30} !important; font-weight: 600; white-space: nowrap; }}\n.tt-timbre td:nth-child(3) {{ white-space: nowrap; }}\n.tt-timbre td.tt-down {{ color: #7CC4FF; }}\n.tt-timbre td.tt-up {{ color: #F5A524; }}\n.tt-tnote {{ color: {31}; font-size: 13px; margin: 0 0 8px; }}\n.tt-tscroll {{ overflow-x: auto; }}\n.tt-keytag {{ position: absolute; bottom: 2px; transform: translateX(4px); white-space: nowrap;\n  font: 600 11px/1.4 system-ui, sans-serif; color: {32}; pointer-events: none;\n  background: rgba(14,15,18,.85); border-radius: 4px; padding: 0 5px; }}\n.tt-phlabel.tt-right {{ transform: translateX(calc(-100% - 6px)); }}\n.tt-curve {{ width: 100%; height: 170px; display: block; }}\n.tt-axis {{ display: flex; justify-content: space-between; font-size: 11px; color: {33}; font-family: {34} !important; }}\n.tt-report ul {{ margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }}\n.tt-report li {{ display: flex; gap: 10px; font-size: 13px; line-height: 1.6; color: #CFCBC3; }}\n.tt-report li i {{ flex: none; width: 7px; height: 7px; border-radius: 50%; margin-top: 8px; }}\n.tt-empty {{ display: flex; align-items: center; justify-content: center; color: {35}; font-size: 13px;\n             border: 1px dashed #333741; border-radius: 12px; background: {36}; }}\n.tt-error {{ color: {37}; border-color: #5A3A2C; }}\n.tt-card {{ background: {38} !important; border: 1px solid {39} !important; border-radius: 12px !important; }}\n#tt-main .prose, #tt-main .md {{ color: {40}; }}\n#tt-main .prose h3 {{ color: {41}; }}\n", BG, BG, ACCENT, NUM_FONT, TEXT_HI, TEXT_HI, TEXT_HI, ACCENT, FAINT, PANEL, LINE, MUTED, TEXT_HI, MUTED, PANEL, LINE, MUTED, NUM_FONT, MUTED, PANEL, LINE, TEXT, TEXT_HI, MUTED, NUM_FONT, MUTED, LINE, LINE, TEXT_HI, MUTED, ACCENT, MUTED, GOOD, FAINT, MONO_FONT, FAINT, PANEL, WARN, PANEL, LINE, TEXT, TEXT_HI)
+
+
+def style_switch_html(items, start_s: float = 0.0, advice=None) -> str:
+    """Instant style A/B: one play button, one button per version; switching keeps the position.
+    `items` = [(label, mp3 path)], all loudness-matched excerpts. Audio is embedded (data URIs)."""
+    import base64
+    from html import escape as esc
+    if not items:
+        return empty_panel(_tr("点「一键试听全部风格」，这里可以一键切换对比"), 120)
+    btns, auds, notes = [], [], []
+    rec = advice.style_label if advice is not None else None
+    labels = [it[0] for it in items]
+    first = labels.index(rec) if rec in labels else (1 if len(items) > 1 else 0)
+    for i, it in enumerate(items):
+        label, path = it[0], it[1]
+        warns = it[2] if len(it) > 2 else []
+        with open(path, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode()
+        on = " tt-on" if i == first else ""
+        tag = (" ★" if label == rec else "") + (" ⚠" if warns else "")
+        tip = esc(_tr("；").join(warns)) if warns else ""
+        btns.append(f'<button class="tt-sw-btn{on}" data-i="{i}" data-label="{esc(label)}" title="{tip}">'
+                    f'{esc(label)}{tag}</button>')
+        if warns:
+            notes.append(f"<li><b>{esc(label)}</b>：{esc(_tr('；').join(warns))}</li>")
+        auds.append(f'<audio class="tt-sw-a" data-i="{i}" preload="auto" src="data:audio/mpeg;base64,{b64}"></audio>')
+    return (_tr("<div class=\"tt-panel tt-sw\" translate=\"no\"><div class=\"tt-panel-head\"><span>风格对比试听（{0} 起最响的 30 秒，响度全部对齐到 -14 LUFS）</span><span style=\"color:{1}\">播放时点任意风格，从同一位置无缝切换</span></div><div class=\"tt-sw-row\"><button class=\"tt-sw-play\">▶</button><div class=\"tt-sw-bar\"><div class=\"tt-sw-fill\"></div></div><span class=\"tt-sw-time\">0:00</span></div><div class=\"tt-sw-btns\">{2}</div>", _fmt_time(start_s), FAINT, "".join(btns))
+            + (f'<div class="tt-sw-ai">🤖 {esc(advice.line())}</div>' if advice is not None else "")
+            + (f'<ul class="tt-sw-warn">{"".join(notes)}</ul>' if notes else "")
+            + f'{"".join(auds)}</div>')
+
+
+STYLE_SWITCH_CSS = """
+.tt-sw-row{display:flex;align-items:center;gap:12px;margin:10px 0 12px}
+.tt-sw-play{width:42px;height:42px;border-radius:50%;border:none;background:#F5A524;color:#111;font-size:16px;cursor:pointer;flex:none}
+.tt-sw-bar{flex:1;height:8px;border-radius:4px;background:#2A2D33;cursor:pointer;position:relative;overflow:hidden}
+.tt-sw-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#F5A524}
+.tt-sw-time{font-variant-numeric:tabular-nums;color:#9A968F;min-width:40px}
+.tt-sw-btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tt-sw-btn{margin:0 !important;padding:0 16px;height:36px;line-height:36px;vertical-align:middle;border-radius:8px;border:1px solid #3A3D45;background:#1C1E22;color:#DDD;cursor:pointer;font-size:14px}
+.tt-sw-btn:hover{border-color:#F5A524}
+.tt-sw-warn li, .tt-sw-warn b{color:#E8B04A !important}
+.tt-sw-ai{margin-top:12px;color:#CFCBC4 !important;font-size:14px;line-height:1.6}
+.tt-sw-warn{margin:8px 0 0;padding-left:20px;color:#E8B04A !important;font-size:13px;line-height:1.6}
+.tt-sw-btn.tt-on{background:#F5A524;color:#111;border-color:#F5A524;font-weight:600}
 """
 
 
-PLAYHEAD_JS = r"""
-<meta name="google" content="notranslate">
-<script>
-document.documentElement.lang = "zh-CN";
-document.documentElement.setAttribute("translate", "no");
-</script>
-<script>
-(() => {
-  // gradio's waveform players create their <audio> inside a shadow root; catch them on play()
-  const media = [];
-  const play = HTMLMediaElement.prototype.play;
-  HTMLMediaElement.prototype.play = function () {
-    if (!media.includes(this)) media.push(this);
-    last = this;
-    return play.apply(this, arguments);
-  };
-  let last = null;
-  const owner = (el) => {
-    let e = el;
-    while (e) {
-      if (e.id === "tt-before" || e.id === "tt-after") return e.id;
-      e = e.parentElement || (e.getRootNode && e.getRootNode().host) || null;
-    }
-    return null;
-  };
-  const interp = (x, xs, ys) => {
-    if (!xs.length) return x;
-    if (x <= xs[0]) return ys[0] + (x - xs[0]);
-    const n = xs.length - 1;
-    if (x >= xs[n]) return ys[n] + (x - xs[n]);
-    let lo = 0, hi = n;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] <= x) lo = m; else hi = m; }
-    const f = (x - xs[lo]) / ((xs[lo + 1] - xs[lo]) || 1);
-    return ys[lo] + f * (ys[lo + 1] - ys[lo]);
-  };
-  const fmt = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ":" + String(s).padStart(2, "0"); };
-  const box = () => document.querySelector(".tt-wavebox");
-  let cacheEl = null, map = null;
-  const getMap = (b) => {
-    if (b !== cacheEl) { cacheEl = b; try { map = JSON.parse(b.dataset.map); } catch (e) { map = null; } }
-    return map;
-  };
-  const tick = () => {
-    const b = box();
-    if (b) {
-      const m = getMap(b);
-      const line = b.querySelector(".tt-ph"), label = b.querySelector(".tt-phlabel");
-      const live = media.filter((x) => x.isConnected && owner(x));
-      const cur = live.find((x) => !x.paused) || (last && live.includes(last) ? last : null);
-      if (m && line && cur) {
-        const who = owner(cur), t = cur.currentTime;
-        const tout = who === "tt-before" ? interp(t, m.src, m.dst) : t;
-        const frac = Math.min(1, Math.max(0, tout / m.dur));
-        const vb = line.ownerSVGElement.viewBox.baseVal;
-        const x = frac * vb.width;
-        line.setAttribute("x1", x); line.setAttribute("x2", x);
-        line.style.display = "";
-        line.setAttribute("stroke", who === "tt-before" ? "#7FB2FF" : "#FFFFFF");
-        label.style.display = "block";
-        label.style.left = (frac * 100) + "%";
-        label.textContent = who === "tt-before"
-          ? "A 原曲 " + fmt(t) + " → 锁定后 " + fmt(tout)
-          : "B 锁定后 " + fmt(t);
-        label.classList.toggle("tt-right", frac > 0.75);
-      } else if (line) { line.style.display = "none"; if (label) label.style.display = "none"; }
-    }
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-  // click the overview waveform: seek the last used player (A or B) to the same musical spot
-  document.addEventListener("click", (ev) => {
-    const wrap = ev.target.closest && ev.target.closest(".tt-wavewrap");
-    if (!wrap) return;
-    const b = wrap.closest(".tt-wavebox"), m = getMap(b);
-    const live = media.filter((x) => x.isConnected && owner(x));
-    const cur = live.find((x) => !x.paused) || (last && live.includes(last) ? last : null);
-    if (!m || !cur) return;
-    const r = wrap.getBoundingClientRect();
-    const tout = (ev.clientX - r.left) / r.width * m.dur;
-    cur.currentTime = owner(cur) === "tt-before" ? Math.max(0, interp(tout, m.dst, m.src)) : tout;
-  });
-})();
-</script>
-"""
+PLAYHEAD_JS = _tr("\n<meta name=\"google\" content=\"notranslate\">\n<script>\ndocument.documentElement.lang = \"zh-CN\";\ndocument.documentElement.setAttribute(\"translate\", \"no\");\n</script>\n<script>\n(() => {\n  // gradio's waveform players create their <audio> inside a shadow root; catch them on play()\n  const media = [];\n  const play = HTMLMediaElement.prototype.play;\n  HTMLMediaElement.prototype.play = function () {\n    if (!media.includes(this)) media.push(this);\n    last = this;\n    return play.apply(this, arguments);\n  };\n  let last = null;\n  const owner = (el) => {\n    let e = el;\n    while (e) {\n      if (e.id === \"tt-before\" || e.id === \"tt-after\") return e.id;\n      e = e.parentElement || (e.getRootNode && e.getRootNode().host) || null;\n    }\n    return null;\n  };\n  const interp = (x, xs, ys) => {\n    if (!xs.length) return x;\n    if (x <= xs[0]) return ys[0] + (x - xs[0]);\n    const n = xs.length - 1;\n    if (x >= xs[n]) return ys[n] + (x - xs[n]);\n    let lo = 0, hi = n;\n    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] <= x) lo = m; else hi = m; }\n    const f = (x - xs[lo]) / ((xs[lo + 1] - xs[lo]) || 1);\n    return ys[lo] + f * (ys[lo + 1] - ys[lo]);\n  };\n  const fmt = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + \":\" + String(s).padStart(2, \"0\"); };\n  const box = () => document.querySelector(\".tt-wavebox\");\n  let cacheEl = null, map = null;\n  const getMap = (b) => {\n    if (b !== cacheEl) { cacheEl = b; try { map = JSON.parse(b.dataset.map); } catch (e) { map = null; } }\n    return map;\n  };\n  const tick = () => {\n    const b = box();\n    if (b) {\n      const m = getMap(b);\n      const line = b.querySelector(\".tt-ph\"), label = b.querySelector(\".tt-phlabel\");\n      const live = media.filter((x) => x.isConnected && owner(x));\n      const cur = live.find((x) => !x.paused) || (last && live.includes(last) ? last : null);\n      if (m && line && cur) {\n        const who = owner(cur), t = cur.currentTime;\n        const tout = who === \"tt-before\" ? interp(t, m.src, m.dst) : t;\n        const frac = Math.min(1, Math.max(0, tout / m.dur));\n        const vb = line.ownerSVGElement.viewBox.baseVal;\n        const x = frac * vb.width;\n        line.setAttribute(\"x1\", x); line.setAttribute(\"x2\", x);\n        line.style.display = \"\";\n        line.setAttribute(\"stroke\", who === \"tt-before\" ? \"#7FB2FF\" : \"#FFFFFF\");\n        label.style.display = \"block\";\n        label.style.left = (frac * 100) + \"%\";\n        label.textContent = who === \"tt-before\"\n          ? \"A 原曲 \" + fmt(t) + \" → 锁定后 \" + fmt(tout)\n          : \"B 锁定后 \" + fmt(t);\n        label.classList.toggle(\"tt-right\", frac > 0.75);\n      } else if (line) { line.style.display = \"none\"; if (label) label.style.display = \"none\"; }\n    }\n    requestAnimationFrame(tick);\n  };\n  requestAnimationFrame(tick);\n  // click the overview waveform: seek the last used player (A or B) to the same musical spot\n  document.addEventListener(\"click\", (ev) => {\n    const wrap = ev.target.closest && ev.target.closest(\".tt-wavewrap\");\n    if (!wrap) return;\n    const b = wrap.closest(\".tt-wavebox\"), m = getMap(b);\n    const live = media.filter((x) => x.isConnected && owner(x));\n    const cur = live.find((x) => !x.paused) || (last && live.includes(last) ? last : null);\n    if (!m || !cur) return;\n    const r = wrap.getBoundingClientRect();\n    const tout = (ev.clientX - r.left) / r.width * m.dur;\n    cur.currentTime = owner(cur) === \"tt-before\" ? Math.max(0, interp(tout, m.dst, m.src)) : tout;\n  });\n})();\n</script>\n<script>\n(() => {\n  // style comparison: one visible transport, hidden <audio> per version, switch keeps the position\n  const parts = (box) => ({\n    auds: [...box.querySelectorAll(\".tt-sw-a\")],\n    btns: [...box.querySelectorAll(\".tt-sw-btn\")],\n  });\n  const active = (box) => {\n    const b = box.querySelector(\".tt-sw-btn.tt-on\") || box.querySelector(\".tt-sw-btn\");\n    return box.querySelector(`.tt-sw-a[data-i=\"${b.dataset.i}\"]`);\n  };\n  document.addEventListener(\"click\", (ev) => {\n    const box = ev.target.closest && ev.target.closest(\".tt-sw\");\n    if (!box) return;\n    const { auds, btns } = parts(box);\n    const cur = active(box);\n    const btn = ev.target.closest(\".tt-sw-btn\");\n    if (btn) {\n      const next = box.querySelector(`.tt-sw-a[data-i=\"${btn.dataset.i}\"]`);\n      if (next === cur) return;\n      const playing = !cur.paused, t = cur.currentTime;\n      auds.forEach((a) => a.pause());\n      btns.forEach((b) => b.classList.toggle(\"tt-on\", b === btn));\n      next.currentTime = t;\n      if (playing) next.play();\n      // also pick the same style for the export below (the original / reference rows have no radio)\n      const radio = document.querySelector(`input[type=\"radio\"][value=\"${btn.dataset.label}\"]`);\n      if (radio && !radio.checked) radio.click();\n      return;\n    }\n    if (ev.target.closest(\".tt-sw-play\")) {\n      if (cur.paused) { auds.forEach((a) => a !== cur && a.pause()); cur.play(); } else cur.pause();\n      return;\n    }\n    const bar = ev.target.closest(\".tt-sw-bar\");\n    if (bar && cur.duration) {\n      const r = bar.getBoundingClientRect();\n      cur.currentTime = (ev.clientX - r.left) / r.width * cur.duration;\n    }\n  });\n  const fmt = (t) => Math.floor(t / 60) + \":\" + String(Math.floor(t % 60)).padStart(2, \"0\");\n  const loop = () => {\n    document.querySelectorAll(\".tt-sw\").forEach((box) => {\n      const cur = active(box);\n      if (!cur) return;\n      const fill = box.querySelector(\".tt-sw-fill\"), time = box.querySelector(\".tt-sw-time\");\n      const play = box.querySelector(\".tt-sw-play\");\n      if (cur.duration) fill.style.width = (cur.currentTime / cur.duration * 100) + \"%\";\n      time.textContent = fmt(cur.currentTime || 0);\n      play.textContent = cur.paused ? \"▶\" : \"❚❚\";\n      if (cur.ended) { cur.currentTime = 0; }\n    });\n    requestAnimationFrame(loop);\n  };\n  requestAnimationFrame(loop);\n})();\n</script>\n")

@@ -13,6 +13,8 @@ All instruments are written into one multi-track MIDI file.
 """
 from __future__ import annotations
 
+from .i18n import tr as _tr
+
 from dataclasses import dataclass, field
 
 import bisect
@@ -31,17 +33,17 @@ MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
 KEY_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 
 INSTRUMENTS = {
-    "drums":    dict(label="鼓组",   track="Drums",           program=0,  channel=9, kind="drums"),
-    "perc":     dict(label="打击乐", track="Percussion",      program=0,  channel=9, kind="drums"),
-    "bass":     dict(label="贝斯",   track="Bass",            program=33, channel=1, kind="bass"),
-    "guitar":   dict(label="吉他",   track="Acoustic Guitar", program=25, channel=2, kind="guitar"),
-    "keys":     dict(label="键盘",   track="Piano",           program=0,  channel=3, kind="keys"),
-    "strings":  dict(label="弦乐",   track="Strings",         program=48, channel=4, kind="keys"),
-    "brass":    dict(label="铜管",   track="Brass",           program=61, channel=5, kind="keys"),
-    "woodwind": dict(label="木管",   track="Woodwinds",       program=73, channel=6, kind="keys"),
-    "synth":    dict(label="合成器", track="Synth",           program=81, channel=7, kind="keys"),
-    "vocal":    dict(label="人声旋律", track="Vocal Melody",  program=53, channel=8, kind="keys"),
-    "backing":  dict(label="和声",   track="Backing Vocals",  program=52, channel=10, kind="keys"),
+    "drums":    dict(label=_tr("鼓组"),   track="Drums",           program=0,  channel=9, kind="drums"),
+    "perc":     dict(label=_tr("打击乐"), track="Percussion",      program=0,  channel=9, kind="drums"),
+    "bass":     dict(label=_tr("贝斯"),   track="Bass",            program=33, channel=1, kind="bass"),
+    "guitar":   dict(label=_tr("吉他"),   track="Acoustic Guitar", program=25, channel=2, kind="guitar"),
+    "keys":     dict(label=_tr("键盘"),   track="Piano",           program=0,  channel=3, kind="keys"),
+    "strings":  dict(label=_tr("弦乐"),   track="Strings",         program=48, channel=4, kind="keys"),
+    "brass":    dict(label=_tr("铜管"),   track="Brass",           program=61, channel=5, kind="keys"),
+    "woodwind": dict(label=_tr("木管"),   track="Woodwinds",       program=73, channel=6, kind="keys"),
+    "synth":    dict(label=_tr("合成器"), track="Synth",           program=81, channel=7, kind="keys"),
+    "vocal":    dict(label=_tr("人声旋律"), track="Vocal Melody",  program=53, channel=8, kind="keys"),
+    "backing":  dict(label=_tr("和声"),   track="Backing Vocals",  program=52, channel=10, kind="keys"),
     "fx":       dict(label="FX",     track="FX",              program=99, channel=11, kind="keys"),
 }
 
@@ -73,8 +75,8 @@ def estimate_key(notes: list) -> tuple:
         cover = sum(hist[i] for i in sset)
         if cover > best_cover:
             best_set, best_cover = sset, cover
-    modes = {0: "大调（Ionian）", 2: "Dorian", 4: "Phrygian", 5: "Lydian",
-             7: "Mixolydian", 9: "小调（Aeolian）", 11: "Locrian"}
+    modes = {0: _tr("大调（Ionian）"), 2: "Dorian", 4: "Phrygian", 5: "Lydian",
+             7: "Mixolydian", 9: _tr("小调（Aeolian）"), 11: "Locrian"}
     major_root = next(r for r in range(12) if {(r + s) % 12 for s in major_steps} == best_set)
     best = None
     for tonic in best_set:
@@ -106,12 +108,13 @@ class StemResult:
     notes_in: int = 0
     skipped_checks: bool = False
     notes: list = field(default_factory=list)
+    stray_drums: int = 0
 
 
 def _confident_missing(findings: list, scale: set, kind: str, miss_t: float) -> list:
     out = []
     for f in findings:
-        if f.kind != "可能漏掉":
+        if f.kind != _tr("可能漏掉"):
             continue
         if kind == "drums":
             if f.score >= 0.5:
@@ -127,7 +130,7 @@ def _out_of_key_crumbs(notes: list, sal: Salience, scale: set, name: str) -> lis
         if n.pitch % 12 in scale:
             continue
         if n.end - n.start < 0.25 and sal.note_score(n.pitch, n.start, n.end) < 0.6:
-            out.append(Finding(name, "调外碎音", n.start, n.pitch, "调外的短弱音", 0.0, n))
+            out.append(Finding(name, _tr("调外碎音"), n.start, n.pitch, _tr("调外的短弱音"), 0.0, n))
     return out
 
 
@@ -145,7 +148,7 @@ def _collect(mid: mido.MidiFile) -> list:
     return sorted(notes)
 
 
-def _tidy(notes: list, kind: str, tpb: int) -> list:
+def _tidy(notes: list, kind: str, tpb: int) -> list:  # noqa: C901  技术债：下次改到这里时拆成小函数
     """Arrangement clean-up on fixed-BPM ticks. notes: [start, end, pitch, vel]."""
     # merge exact duplicates
     seen = {}
@@ -223,8 +226,8 @@ def with_timbre(info: dict, timbre) -> dict:
     if timbre is None or getattr(timbre, "silent", False) or getattr(timbre, "uncertain", False):
         return info
     out = dict(info)
-    generic = {"鼓组": "Drums", "打击乐": "Percussion", "贝斯": "Bass", "吉他": "Guitar", "键盘": "Keyboard",
-               "弦乐": "Strings", "铜管": "Brass", "木管": "Woodwinds", "合成器": "Synth", "FX": "FX"}
+    generic = {_tr("鼓组"): "Drums", _tr("打击乐"): "Percussion", _tr("贝斯"): "Bass", _tr("吉他"): "Guitar", _tr("键盘"): "Keyboard",
+               _tr("弦乐"): "Strings", _tr("铜管"): "Brass", _tr("木管"): "Woodwinds", _tr("合成器"): "Synth", "FX": "FX"}
     try:
         timbre.english.encode("latin-1")
         out["track"] = f"{generic.get(info['label'], info['track'])}: {timbre.english}"
@@ -235,12 +238,38 @@ def with_timbre(info: dict, timbre) -> dict:
     return out
 
 
+def strip_drum_channel(mid: mido.MidiFile) -> tuple:
+    """Remove drum-channel (10) notes from a pitched stem's MIDI, keeping all timing.
+    Suno often writes stray drum hits into the bass / guitar / keys MIDI."""
+    out = mido.MidiFile(ticks_per_beat=mid.ticks_per_beat, type=mid.type)
+    removed = 0
+    for tr in mid.tracks:
+        nt, carry = mido.MidiTrack(), 0
+        for msg in tr:
+            if msg.type in ("note_on", "note_off") and msg.channel == 9:
+                removed += msg.type == "note_on" and msg.velocity > 0
+                carry += msg.time
+                continue
+            nt.append(msg.copy(time=msg.time + carry))
+            carry = 0
+        if any(m.type == "note_on" for m in nt) or not any(m.type == "note_on" for m in tr):
+            out.tracks.append(nt)
+        else:
+            # track only held drum notes: keep its meta/tempo events so timing stays identical
+            out.tracks.append(mido.MidiTrack([m for m in nt if m.is_meta]))
+    return out, removed
+
+
 def clean_stem(stem: Stem, bpm: float, scale: set | None, sal_cache: dict,
                env_cache: dict, other_drum: str | None, timbre=None) -> StemResult:
     info = with_timbre(info_for(stem.key), timbre)
     mid = mido.MidiFile(stem.midi)
+    stray = 0
+    if info["kind"] != "drums":
+        mid, stray = strip_drum_channel(mid)
     notes = read_notes(mid, stem.offset)
-    res = StemResult(stem.key, mid, notes_in=len(notes))
+    res = StemResult(stem.key, mid, notes_in=len(notes) + stray)
+    res.stray_drums = stray
     drop, add = [], []
     if stem.audio:
         if info["kind"] == "drums":

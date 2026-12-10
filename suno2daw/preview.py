@@ -10,6 +10,8 @@ keyboard, strings, brass, woodwinds, percussion, synth and FX.
 """
 from __future__ import annotations
 
+from .i18n import tr as _tr
+
 import numpy as np
 import soundfile as sf
 from scipy import signal
@@ -190,11 +192,11 @@ VOICES = {
 GAIN = {"guitar": 0.55, "nylon": 0.55, "bass": 0.75, "piano": 0.5, "organ": 0.35,
         "strings": 0.3, "brass": 0.35, "woodwind": 0.35, "voice": 0.4, "synth": 0.3,
         "pad": 0.25, "bell": 0.3, "drums": 0.9}
-SIMPLE_NAMES = {"piano": "3号音色（吉他用）", "bass": "4号音色（键盘等）", "drums": "鼓"}
-VOICE_NAMES = {"guitar": "钢弦吉他", "nylon": "尼龙吉他", "bass": "贝斯", "piano": "钢琴",
-               "organ": "风琴", "strings": "弦乐", "brass": "铜管", "woodwind": "木管",
-               "voice": "人声", "synth": "合成器", "pad": "铺底", "bell": "铃音",
-               "drums": "鼓"}
+SIMPLE_NAMES = {"piano": _tr("3号音色（吉他用）"), "bass": _tr("4号音色（键盘等）"), "drums": _tr("鼓")}
+VOICE_NAMES = {"guitar": _tr("钢弦吉他"), "nylon": _tr("尼龙吉他"), "bass": _tr("贝斯"), "piano": _tr("钢琴"),
+               "organ": _tr("风琴"), "strings": _tr("弦乐"), "brass": _tr("铜管"), "woodwind": _tr("木管"),
+               "voice": _tr("人声"), "synth": _tr("合成器"), "pad": _tr("铺底"), "bell": _tr("铃音"),
+               "drums": _tr("鼓")}
 
 
 def voice_for_program(program: int) -> str:
@@ -213,19 +215,19 @@ def voice_for_program(program: int) -> str:
 
 
 _KEYWORDS = [
-    (("backing vocal", "vocal", "voice", "choir", "人声", "和声"), "voice"),
-    (("drum", "percussion", "鼓", "打击"), "drums"),
-    (("bass", "贝斯", "低音"), "bass"),
-    (("nylon", "classical guitar", "尼龙"), "nylon"),
-    (("guitar", "吉他"), "guitar"),
-    (("piano", "keys", "keyboard", "钢琴", "键盘"), "piano"),
-    (("organ", "风琴"), "organ"),
-    (("string", "violin", "cello", "弦乐", "小提琴", "大提琴"), "strings"),
-    (("brass", "trumpet", "trombone", "horn", "铜管", "小号", "长号"), "brass"),
-    (("woodwind", "flute", "sax", "clarinet", "oboe", "木管", "长笛", "萨克斯"), "woodwind"),
-    (("pad", "fx", "铺底", "音效"), "pad"),
-    (("synth", "lead", "合成"), "synth"),
-    (("bell", "glock", "mallet", "marimba", "铃"), "bell"),
+    (("backing vocal", "vocal", "voice", "choir", _tr("人声"), _tr("和声")), "voice"),
+    (("drum", "percussion", _tr("鼓"), _tr("打击")), "drums"),
+    (("bass", _tr("贝斯"), _tr("低音")), "bass"),
+    (("nylon", "classical guitar", _tr("尼龙")), "nylon"),
+    (("guitar", _tr("吉他")), "guitar"),
+    (("piano", "keys", "keyboard", _tr("钢琴"), _tr("键盘")), "piano"),
+    (("organ", _tr("风琴")), "organ"),
+    (("string", "violin", "cello", _tr("弦乐"), _tr("小提琴"), _tr("大提琴")), "strings"),
+    (("brass", "trumpet", "trombone", "horn", _tr("铜管"), _tr("小号"), _tr("长号")), "brass"),
+    (("woodwind", "flute", "sax", "clarinet", "oboe", _tr("木管"), _tr("长笛"), _tr("萨克斯")), "woodwind"),
+    (("pad", "fx", _tr("铺底"), _tr("音效")), "pad"),
+    (("synth", "lead", _tr("合成")), "synth"),
+    (("bell", "glock", "mallet", "marimba", _tr("铃")), "bell"),
 ]
 
 

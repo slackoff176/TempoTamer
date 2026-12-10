@@ -15,6 +15,8 @@ Needs the optional extras:  pip install "suno2daw[audio]"
 """
 from __future__ import annotations
 
+from .i18n import tr as _tr
+
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
@@ -39,8 +41,7 @@ def _librosa():
         import librosa  # noqa: F401
         return librosa
     except ImportError as e:
-        raise LockError('音频锁 BPM 需要额外组件，请运行：pip install "suno2daw[audio]"'
-                        '（用「启动界面.bat」的话会自动安装）') from e
+        raise LockError(_tr("音频锁 BPM 需要额外组件，请运行：pip install \"suno2daw[audio]\"（用「启动界面.bat」的话会自动安装）")) from e
 
 
 # ---------------------------------------------------------------- analysis
@@ -48,9 +49,9 @@ def load_audio(path: str):
     try:
         audio, sr = _read_audio(path)
     except Exception as e:
-        raise LockError(f"读不了这个音频文件（支持 WAV / FLAC / MP3 / OGG）：{e}") from e
+        raise LockError(_tr("读不了这个音频文件（支持 WAV / FLAC / MP3 / OGG）：{0}", e)) from e
     if len(audio) < sr * 5:
-        raise LockError("音频太短了，至少要 5 秒。")
+        raise LockError(_tr("音频太短了，至少要 5 秒。"))
     return audio, sr
 
 
@@ -185,7 +186,7 @@ def robust_grid(t: np.ndarray, dur: float, force_free=None, trust_count: bool = 
         if v and i > 0 and j < len(ok) and t[min(j, len(t) - 1)] - t[i] < 5.0:
             ok[i:j] = False
     if ok.sum() < 8:
-        raise LockError("没找到稳定的节拍：这首歌可能没有明显的鼓点，或者整首都是自由速度。")
+        raise LockError(_tr("没找到稳定的节拍：这首歌可能没有明显的鼓点，或者整首都是自由速度。"))
     free = []
     for i, j, v in runs(ok):
         if not v and j - i >= 6:
@@ -364,7 +365,7 @@ def have_signalsmith() -> bool:
 def stretch(audio, sr, src, dst, finer=True):
     """Beat-by-beat time stretch with Signalsmith Stretch (MIT). finer=False is faster."""
     if not have_signalsmith():
-        raise LockError('音频锁 BPM 需要变速组件，请运行：pip install "suno2daw[audio]"')
+        raise LockError(_tr("音频锁 BPM 需要变速组件，请运行：pip install \"suno2daw[audio]\""))
     return _stretch_signalsmith(audio, sr, src, dst, cheaper=not finer)
 
 
@@ -426,49 +427,52 @@ class LockResult:
     key_changes: list = field(default_factory=list)   # [(locked-file seconds, key name)]
 
 
-def lock_audio(path: str, out_dir: str, bpm: Optional[float] = None, click: bool = True,
-               finer: bool = True, pad_to_grid: bool = True,
-               half: bool = False, double: bool = False, tracker: str = "auto",
-               progress: Optional[Callable[[float, str], None]] = None) -> LockResult:
-    say = progress or (lambda f, m: None)
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    stem = Path(path).stem
+def _in_spans(times, spans, offset=0.0):
+    """Boolean mask: which times fall inside any (start, end) span (times shifted by -offset)."""
+    times = np.asarray(times, float)
+    mask = np.zeros(len(times), bool)
+    for a, b in spans:
+        mask |= (times - offset >= a) & (times - offset <= b)
+    return mask
 
-    say(0.05, "读取音频…")
-    audio, sr = load_audio(path)
-    y = to_analysis(audio, sr)
-    dur = len(audio) / sr
 
-    say(0.15, "找拍子…")
+def _find_beats(audio, sr, y, dur, tracker):
+    """Beats (cleaned, gaps repaired), which are trusted, free-time spans, downbeats, engine name."""
     downbeats = np.array([])
     if tracker == "auto":
         tracker = "beatthis" if have_beatthis() else "librosa"
-    engine = tracker
     if tracker == "beatthis":
         raw, downbeats = track_beats_beatthis(audio, sr)
     else:
         raw = track_beats(y)
     if len(raw) < 8:
-        raise LockError("没找到足够的拍子：这首歌可能没有明显的节奏。")
+        raise LockError(_tr("没找到足够的拍子：这首歌可能没有明显的节奏。"))
     t = clean_beats(raw)
-    if engine == "beatthis":
+    if tracker == "beatthis":
         # neural trackers: right beat count and bars, but they smooth over free playing.
         # librosa's beat-to-beat irregularity tells which spans are really free.
         try:
-            lt = clean_beats(track_beats(y))
-            _, _, lfree = robust_grid(lt, dur)
+            _, _, lfree = robust_grid(clean_beats(track_beats(y)), dur)
         except LockError:
             lfree = [(0.0, dur)]
         t, trusted, free = robust_grid(t, dur, force_free=lfree, trust_count=True)
     else:
         t, trusted, free = robust_grid(t, dur)
+    return t, trusted, free, downbeats, tracker
+
+
+def _per_bar(t, downbeats):
+    return np.round(np.diff(downbeats) / np.median(np.diff(t)))
+
+
+def _choose_tempo(t, downbeats, bpm, half, double, engine):
+    """Target BPM; 3/4 and 6/8 songs counted at the real beat. Returns (beats, target, compound)."""
     target = pick_bpm(t, bpm, *((55, 200) if engine == "beatthis" else (70, 180)))
     compound = False
     if not bpm and not double and len(downbeats) > 4:
-        # 3/4 or 6/8 songs: the network sometimes counts eighth notes, giving 6 (or 8)
+        # the network sometimes counts eighth notes in triple meter, giving 6 (or 8)
         # beats per bar at double speed. Count the real beat instead (3 per bar).
-        per_bar = np.round(np.diff(downbeats) / np.median(np.diff(t)))
+        per_bar = _per_bar(t, downbeats)
         triple = np.mean((per_bar == 3) | (per_bar == 6))
         six = np.mean(per_bar == 6)
         if target >= 100 and triple >= 0.7 and six >= 0.3:
@@ -480,103 +484,135 @@ def lock_audio(path: str, out_dir: str, bpm: Optional[float] = None, click: bool
     elif double and not bpm:
         # 2x relative to the automatic result; a triple-meter song counted at the real
         # beat (69) simply keeps the eighth-note level the network found (138)
-        triple_song = len(downbeats) > 4 and target >= 100 and np.mean(np.isin(
-            np.round(np.diff(downbeats) / np.median(np.diff(t))), (3, 6))) >= 0.7
+        triple_song = (len(downbeats) > 4 and target >= 100
+                       and np.mean(np.isin(_per_bar(t, downbeats), (3, 6))) >= 0.7)
         if not triple_song:
             target = target * 2
-    # diagnosis: is the song already on a click track?
-    steady_mask = ~np.array([any(a <= x <= b for a, b in free) for x in t])
-    ts = t[steady_mask]
-    if len(ts) > 16:
-        kk = np.round((ts - ts[0]) / np.median(np.diff(ts)))
-        pf = np.polyfit(kk, ts, 1)
-        steady_dev = float(np.max(np.abs(ts - np.polyval(pf, kk))) / pf[0])
-        steady_bpm = 60.0 / pf[0]
-    else:
-        steady_dev, steady_bpm = 99.0, 60.0 / np.median(np.diff(t))
-    sub = max(1, round((60.0 / np.median(np.diff(t))) / target))   # tracked beats per target beat
-    t = match_beat_level(t, target, downbeats)
-    spb = 60.0 / target
-    loc = 60.0 / np.diff(t)
-    detected = 60.0 / float(np.median(np.diff(t)))
+    return t, target, compound
 
-    say(0.35, "逐拍变速中（音高不变）…")
-    t = t[t > 0.01]
+
+def _steadiness(t, free):
+    """Was the song recorded to a click? (max deviation from a straight line in beats, its BPM)."""
+    ts = t[~_in_spans(t, free)]
+    if len(ts) <= 16:
+        return 99.0, 60.0 / np.median(np.diff(t))
+    kk = np.round((ts - ts[0]) / np.median(np.diff(ts)))
+    pf = np.polyfit(kk, ts, 1)
+    return float(np.max(np.abs(ts - np.polyval(pf, kk))) / pf[0]), 60.0 / pf[0]
+
+
+def _lead_in(t, tgt, spb, downbeats, free, sub, compound):
+    """Silence to add before the song so beats (and, if possible, bar lines) land on the DAW grid.
+    Returns (seconds, bar_aligned)."""
     T0 = float(t[0])
-    tgt = T0 + np.arange(len(t)) * spb
-    last_ratio = (tgt[-1] - tgt[-2]) / (t[-1] - t[-2])
-    out_dur = tgt[-1] + (dur - t[-1]) * last_ratio
-    src = np.r_[0.0, t, dur] * sr
-    dst = np.r_[0.0, tgt, out_dur] * sr
-    z = stretch(audio, sr, src, dst, finer)
-    seg_ratio = np.diff(tgt) / np.diff(t)
-    stretch_dev = np.abs(seg_ratio - 1) * 100
-    pad = 0.0
-    bar_aligned = False
-    if pad_to_grid:
-        pad = int(np.ceil(T0 / spb - 1e-6)) * spb - T0
-        if len(downbeats) and sub == 1:
-            # put a downbeat from the steady part on a bar line, so bar 1 beat 1 is right
-            trusted_db = [d for d in downbeats
-                          if not any(a <= d <= b for a, b in free) and d >= T0 - 1e-3]
-            if trusted_db:
-                if compound:
-                    bpb = 3
-                else:
-                    bpb = int(round(np.median(np.diff(downbeats)) / np.median(np.diff(t)))) if len(downbeats) > 2 else 4
-                bpb = max(2, bpb)
-                # bar phase by majority vote over all steady downbeats (a single early
-                # downbeat can sit mid-bar), counted in grid beats from the first beat
-                pos = (np.interp(trusted_db, t, tgt) - tgt[0]) / spb
-                near = np.abs(pos - np.round(pos)) < 0.25
-                if near.sum():
-                    phase = int(np.bincount(np.round(pos[near]).astype(int) % bpb, minlength=bpb).argmax())
-                    tgt_d0 = float(tgt[0] + phase * spb)
-                    bar = bpb * spb
-                    pad = int(np.ceil(tgt_d0 / bar - 1e-6)) * bar - tgt_d0
-                    bar_aligned = True
-        z = np.vstack([np.zeros((int(round(pad * sr)), z.shape[1]), np.float32), z])
-    peak = float(np.max(np.abs(z)))
-    if peak > 0.999:
-        z = z / peak * 0.999
-    tag = f"{target:.2f}".rstrip("0").rstrip(".")
-    locked = str(out / f"{stem}_锁定{tag}bpm.wav")
-    sf.write(locked, z, sr, subtype="PCM_24")
+    pad = int(np.ceil(T0 / spb - 1e-6)) * spb - T0
+    if not len(downbeats) or sub != 1:
+        return pad, False
+    # put a downbeat from the steady part on a bar line, so bar 1 beat 1 is right
+    trusted_db = [d for d in downbeats if not any(a <= d <= b for a, b in free) and d >= T0 - 1e-3]
+    if not trusted_db:
+        return pad, False
+    if compound:
+        bpb = 3
+    elif len(downbeats) > 2:
+        bpb = int(round(np.median(np.diff(downbeats)) / np.median(np.diff(t))))
+    else:
+        bpb = 4
+    bpb = max(2, bpb)
+    # bar phase by majority vote over all steady downbeats (a single early downbeat can sit
+    # mid-bar), counted in grid beats from the first beat
+    pos = (np.interp(trusted_db, t, tgt) - tgt[0]) / spb
+    near = np.abs(pos - np.round(pos)) < 0.25
+    if not near.sum():
+        return pad, False
+    phase = int(np.bincount(np.round(pos[near]).astype(int) % bpb, minlength=bpb).argmax())
+    tgt_d0 = float(tgt[0] + phase * spb)
+    bar = bpb * spb
+    return int(np.ceil(tgt_d0 / bar - 1e-6)) * bar - tgt_d0, True
 
-    say(0.7, "分析调性…")
-    key = None
-    try:
-        from .keydetect import detect_key
-        key = detect_key(y, AN_SR)
-    except Exception:  # noqa: BLE001  key is a bonus, never fail the lock over it
-        key = None
-    say(0.75, "检查结果…")
+
+def _measure_result(z, sr, engine, target, grid0, pad, spb, sub, free):
+    """Track the beats of the locked audio again. Returns (error_ms, beats, local_bpm, selected)."""
     if engine == "beatthis":
         t2, _ = track_beats_beatthis(z, sr)
     else:
         t2 = track_beats(to_analysis(z, sr), start_bpm=target)
     t2 = clean_beats(t2[t2 > 0.5]) if len(t2) > 3 else t2
-    grid0 = T0 + pad
     g = spb / sub                            # check at the finest beat level in the song
     if len(t2) > 3:
         med2 = float(np.median(np.diff(t2)))
         if med2 < g:
             g = g / max(1, round(g / med2))
     err = (t2 - (grid0 + np.round((t2 - grid0) / g) * g)) * 1000
-    in_free = np.zeros(len(t2), bool)
-    for a, b in free:                       # free sections are not on the grid by design
-        in_free |= (t2 - pad >= a) & (t2 - pad <= b)
+    in_free = _in_spans(t2, free, pad)       # free sections are not on the grid by design
     err = err[~in_free] if (~in_free).sum() > 4 else err
     loc2 = 60.0 / np.diff(t2) if len(t2) > 2 else np.array([target])
     # half-time / double-time passages: the tracker counts every 2nd beat (or 8ths); fold to the grid level
     loc2 = loc2 * 2.0 ** np.round(np.log2(target / np.maximum(loc2, 1e-6)))
-    out_free = np.zeros(len(loc2), bool)
-    for a, b in free:                       # preserved on purpose: not compared with the grid
-        out_free |= (t2[1:] - pad >= a) & (t2[1:] - pad <= b)
+    out_free = _in_spans(t2[1:], free, pad)  # preserved on purpose: not compared with the grid
     sel = (loc2 > target * 0.88) & (loc2 < target * 1.12) & ~out_free
-    in_free_b = np.zeros(len(loc), bool)
-    for a, b in free:
-        in_free_b |= (t[1:] >= a) & (t[1:] <= b)
+    return err, t2, loc2, sel
+
+
+def _detect_key_safely(y):
+    try:
+        from .keydetect import detect_key
+        return detect_key(y, AN_SR)
+    except Exception:  # noqa: BLE001  key is a bonus, never fail the lock over it
+        return None
+
+
+def lock_audio(path: str, out_dir: str, bpm: Optional[float] = None, click: bool = True,
+               finer: bool = True, pad_to_grid: bool = True,
+               half: bool = False, double: bool = False, tracker: str = "auto",
+               progress: Optional[Callable[[float, str], None]] = None) -> LockResult:
+    """Lock a whole song to one constant BPM: find beats → choose tempo → stretch beat by beat
+    (pitch unchanged) → line up with the DAW grid → detect key → measure the result."""
+    say = progress or (lambda f, m: None)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+
+    say(0.05, _tr("读取音频…"))
+    audio, sr = load_audio(path)
+    y = to_analysis(audio, sr)
+    dur = len(audio) / sr
+
+    say(0.15, _tr("找拍子…"))
+    t, trusted, free, downbeats, engine = _find_beats(audio, sr, y, dur, tracker)
+    t, target, compound = _choose_tempo(t, downbeats, bpm, half, double, engine)
+    steady_dev, steady_bpm = _steadiness(t, free)
+    sub = max(1, round((60.0 / np.median(np.diff(t))) / target))   # tracked beats per target beat
+    t = match_beat_level(t, target, downbeats)
+    spb = 60.0 / target
+    loc = 60.0 / np.diff(t)
+    detected = 60.0 / float(np.median(np.diff(t)))
+
+    say(0.35, _tr("逐拍变速中（音高不变）…"))
+    t = t[t > 0.01]
+    T0 = float(t[0])
+    tgt = T0 + np.arange(len(t)) * spb
+    last_ratio = (tgt[-1] - tgt[-2]) / (t[-1] - t[-2])
+    out_dur = tgt[-1] + (dur - t[-1]) * last_ratio
+    z = stretch(audio, sr, np.r_[0.0, t, dur] * sr, np.r_[0.0, tgt, out_dur] * sr, finer)
+    stretch_dev = np.abs(np.diff(tgt) / np.diff(t) - 1) * 100
+    pad, bar_aligned = _lead_in(t, tgt, spb, downbeats, free, sub, compound) if pad_to_grid else (0.0, False)
+    if pad_to_grid:
+        z = np.vstack([np.zeros((int(round(pad * sr)), z.shape[1]), np.float32), z])
+    peak = float(np.max(np.abs(z)))
+    if peak > 0.999:
+        z = z / peak * 0.999
+    tag = f"{target:.2f}".rstrip("0").rstrip(".")
+    locked = str(out / _tr("{0}_锁定{1}bpm.wav", Path(path).stem, tag))
+    sf.write(locked, z, sr, subtype="PCM_24")
+
+    say(0.7, _tr("分析调性…"))
+    key = _detect_key_safely(y)
+    say(0.75, _tr("检查结果…"))
+    grid0 = T0 + pad
+    err, t2, loc2, sel = _measure_result(z, sr, engine, target, grid0, pad, spb, sub, free)
+    in_free_b = _in_spans(t[1:], free)
+    tm_src = np.r_[0.0, t, dur]
+    tm_dst = np.r_[0.0, tgt, out_dur] + round(pad * sr) / sr
 
     res = LockResult(
         bpm=target, output=locked, detected_bpm=detected,
@@ -590,18 +626,15 @@ def lock_audio(path: str, out_dir: str, bpm: Optional[float] = None, click: bool
         stretch_median_pct=float(np.median(stretch_dev)), stretch_max_pct=float(np.max(stretch_dev)),
         steady_dev_beats=steady_dev, steady_bpm=float(steady_bpm),
         compound_halved=compound,
-        time_map=(list(np.round(np.r_[0.0, t, dur], 4)),
-                  list(np.round(np.r_[0.0, tgt, out_dur] + round(pad * sr) / sr, 4))),
+        time_map=(list(np.round(tm_src, 4)), list(np.round(tm_dst, 4))),
     )
     if key is not None:
-        tm_src = np.r_[0.0, t, dur]
-        tm_dst = np.r_[0.0, tgt, out_dur] + round(pad * sr) / sr
         res.key, res.key_alt, res.key_confidence = key.name, key.alt, key.confidence
         res.key_changes = [(round(float(np.interp(c, tm_src, tm_dst)), 1), n) for c, n in key.changes]
     if click:
-        say(0.9, "生成节拍器对比试听…")
-        res.click_before = save_click_mix(audio, sr, T0, spb, str(out / "试听_原曲_带节拍器.mp3"))
-        res.click_after = save_click_mix(z, sr, grid0, spb, str(out / "试听_锁定后_带节拍器.mp3"),
+        say(0.9, _tr("生成节拍器对比试听…"))
+        res.click_before = save_click_mix(audio, sr, T0, spb, str(out / _tr("试听_原曲_带节拍器.mp3")))
+        res.click_after = save_click_mix(z, sr, grid0, spb, str(out / _tr("试听_锁定后_带节拍器.mp3")),
                                          bar_lines=bar_aligned)
-    say(1.0, "完成")
+    say(1.0, _tr("完成"))
     return res

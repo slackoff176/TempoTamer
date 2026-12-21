@@ -18,3 +18,7 @@ _models/
 # health check outputs and private test songs (never upload songs)
 体检结果/
 验收歌曲/
+# local app build and logs (the desktop build goes to GitHub Release, not git)
+_desktop/
+_logs/
+desktop/node_modules/

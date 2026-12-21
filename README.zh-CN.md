@@ -44,11 +44,11 @@ Suno、Udio、MiniMax 生成的歌没有节拍器，速度一直在飘，拖进 
 
 ## 快速开始
 
-**Windows**：到 [Releases](https://github.com/slackoff176/TempoTamer/releases) 下载源码压缩包，解压后双击 `启动界面.bat`。第一次运行会自动安装组件、下载模型，然后浏览器自动打开界面。
+**Windows**：到 [Releases](https://github.com/slackoff176/TempoTamer/releases) 下载 `TempoTamer-Setup.exe`，双击安装就好。Python、所有组件和模型都在里面，不用另装 Python，也不用联网下载。装完点桌面上的 TT 图标打开。（安装包没有代码签名，Windows 可能提示「Windows 已保护你的电脑」，点「更多信息」→「仍要运行」。）
 
-**macOS / Linux**：在文件夹里运行 `./start.sh`。
+**从源码运行**（任何系统）：下载源码压缩包，Windows 双击 `启动界面.bat`，macOS / Linux 运行 `./start.sh`。第一次运行会自动安装组件、下载模型，然后浏览器自动打开界面。
 
-需要 Python 3.9 或更高版本（Windows 安装时勾选 "Add python.exe to PATH"）。不需要显卡，处理时不联网。界面有中文和英文，左下角切换。
+从源码运行需要 Python 3.9 或更高版本（Windows 安装时勾选 "Add python.exe to PATH"）。不需要显卡，处理时不联网。界面有中文和英文，左下角切换。
 
 命令行用法、原理和实测数据见 [详细说明](docs/详细说明.md)。
 

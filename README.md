@@ -44,11 +44,11 @@ Every step has A/B preview with a metronome and synced waveforms, so you can see
 
 ## Quick start
 
-**Windows**: download the source zip from [Releases](https://github.com/slackoff176/TempoTamer/releases), unzip it and double-click `启动界面.bat` ("launch UI"). The first run installs the components and downloads the models, then the interface opens in your browser.
+**Windows**: download `TempoTamer-Setup.exe` from [Releases](https://github.com/slackoff176/TempoTamer/releases) and double-click it. Python, every component and the models are inside: no Python to install, nothing to download. TempoTamer then opens from the TT icon on your desktop. (Windows may say "Windows protected your PC" because the installer isn't code-signed: click "More info" → "Run anyway".)
 
-**macOS / Linux**: run `./start.sh` in the folder.
+**From source** (any OS): download the source zip, then double-click `启动界面.bat` on Windows or run `./start.sh` on macOS / Linux. The first run installs the components and downloads the models, then the interface opens in your browser.
 
-Needs Python 3.9 or later (on Windows, tick "Add python.exe to PATH" when installing). No GPU needed, and nothing is uploaded while processing. The interface is in English or Chinese (picked from your system language; switch anytime at the bottom left).
+Running from source needs Python 3.9 or later (on Windows, tick "Add python.exe to PATH" when installing). No GPU needed, and nothing is uploaded while processing. The interface is in English or Chinese (picked from your system language; switch anytime at the bottom left).
 
 ## License
 

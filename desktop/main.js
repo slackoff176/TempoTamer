@@ -16,8 +16,21 @@ function log(...a) {
   try { if (logFile) fs.appendFileSync(logFile, line, 'utf8'); } catch (e) { /* ignore */ }
 }
 
-// The TempoTamer folder: the first folder at or above this app that holds suno2daw and .venv
+// The TempoTamer folder. Setup.exe install: the "app" folder next to the exe, with its own Python.
+// Otherwise the project folder (project_path.txt, or a folder above this app with suno2daw and .venv).
+function bundledProject() {
+  const d = path.join(path.dirname(app.getPath('exe')), 'app');
+  return fs.existsSync(path.join(d, 'suno2daw')) && fs.existsSync(path.join(d, 'python', 'python.exe')) ? d : null;
+}
+
+function pythonFor(project) {
+  const own = path.join(project, 'python', 'python.exe');
+  return fs.existsSync(own) ? own : path.join(project, '.venv', 'Scripts', 'python.exe');
+}
+
 function findProject() {
+  const b = bundledProject();
+  if (b) return b;
   // installed outside the project (the normal case): project_path.txt next to the exe says where it is
   try {
     const f = path.join(path.dirname(app.getPath('exe')), 'project_path.txt');
@@ -47,9 +60,10 @@ function freePort(start = 7860) {
 }
 
 function startServer(project) {
-  const py = path.join(project, '.venv', 'Scripts', 'python.exe');
+  const py = pythonFor(project);
   const env = Object.assign({}, process.env, {
     TEMPOTAMER_CHILD: '1', TEMPOTAMER_PORT: String(port), TEMPOTAMER_NO_BROWSER: '1', PYTHONIOENCODING: 'utf-8',
+    PYTHONNOUSERSITE: '1', GRADIO_ANALYTICS_ENABLED: 'False',
   });
   log('start server', py, 'port', port);
   child = spawn(py, ['-m', 'suno2daw.gui'], { cwd: project, env, windowsHide: true });
@@ -60,8 +74,13 @@ function startServer(project) {
     child = null;
     if (quitting) return;
     if (code === RESTART_CODE) { startServer(project); waitAndLoad(); return; }   // language switch
-    if (win) win.loadURL(page('TempoTamer 停止运行了。<br>请双击「启动界面.bat」，黑色窗口里会显示原因。'));
+    if (win) win.loadURL(page('TempoTamer 停止运行了。' + helpText()));
   });
+}
+
+function helpText() {
+  if (bundledProject()) return '<br>请关掉窗口重新打开；还不行的话，把这个文件发给作者：<br>' + (logFile || '');
+  return '<br>请双击「启动界面.bat」，黑色窗口里会显示原因。';
 }
 
 function page(text) {
@@ -81,7 +100,7 @@ function waitAndLoad() {
   const poll = () => ready((ok) => {
     if (!win) return;
     if (ok) { log('interface ready'); win.loadURL(`http://127.0.0.1:${port}/`); return; }
-    if (Date.now() - t0 > 180000) { win.loadURL(page('TempoTamer 没能启动。<br>请双击「启动界面.bat」，黑色窗口里会显示原因。')); return; }
+    if (Date.now() - t0 > 180000) { win.loadURL(page('TempoTamer 没能启动。' + helpText())); return; }
     setTimeout(poll, 400);
   });
   poll();
@@ -123,7 +142,7 @@ if (!app.requestSingleInstanceLock()) {
       win.loadURL(page('没找到 TempoTamer 文件夹。<br>请把 TempoTamer 桌面版放在 TempoTamer 项目文件夹里面。'));
       return;
     }
-    win.loadURL(page('TempoTamer 正在启动…'));
+    win.loadURL(page('TempoTamer 正在启动…<br><span style="opacity:.6">第一次打开要多等一会儿</span>'));
     port = await freePort();
     startServer(project);
     waitAndLoad();

@@ -1,9 +1,12 @@
 # TempoTamer desktop app (Electron)
 
 This folder is the source of the Windows desktop window. The Python part is unchanged:
-the window starts `.venv\Scripts\python.exe -m suno2daw.gui` from the project folder and shows it.
+the window starts `python -m suno2daw.gui` and shows it: the installer's own `app\python\python.exe`
+when it is there, otherwise the project folder's `.venv`.
 
 ## Use the ready-made build
+
+The easiest way is `TempoTamer-Setup.exe` from the GitHub Release (see `installer/`). The steps below are for v1.2.0's zip:
 
 1. Download `TempoTamer-desktop-win-x64.zip` from the GitHub Release.
 2. Unzip it into the project folder (you get `_desktop\TempoTamer-win32-x64\`).

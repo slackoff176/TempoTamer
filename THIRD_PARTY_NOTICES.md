@@ -54,5 +54,7 @@ with Feature Fusion and Keyword-to-Caption Augmentation", ICASSP 2023. https://g
 | soxr | resampling | LGPL-2.1-or-later (dynamically linked, unmodified) |
 | pyloudnorm | loudness measurement (ITU-R BS.1770) | MIT |
 | gradio | graphical interface | Apache-2.0 |
+| pywebview (+ pythonnet, bottle, proxy_tools on Windows) | desktop window (optional, `[app]`) | BSD-3-Clause (pythonnet, bottle, proxy_tools: MIT) |
+| Electron (bundles Chromium, Node.js) | desktop app window (`_desktop`) | MIT (Chromium: BSD-3-Clause and others, listed in `_desktop/TempoTamer-win32-x64/LICENSES.chromium.html`) |
 | mido | MIDI files | MIT |
 | numpy, scipy, soundfile | numerics, audio files | BSD-style |

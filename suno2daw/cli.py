@@ -130,8 +130,9 @@ def main(argv=None):
     s.add_argument("--pan", type=float, default=0.6, help=_tr("声像收拢 0–1，默认 0.6"))
     s.add_argument("--eq", type=float, default=0.5, help=_tr("EQ 力度 0–1，默认 0.5"))
     s.add_argument("--style", default="auto",
-                   choices=["auto", "general", "fire", "bright", "warm", "punchy", "wide", "cinema", "natural"],
-                   help=_tr("风格：auto 自动（AI 推荐，默认）/ general 通用 / fire 热烈 / bright 清晰 / warm 温暖 / punchy 有力 / wide 宽广 / cinema 电影 / natural 自然"))
+                   choices=["auto", "balanced", "full", "crisp", "vintage", "impact", "airy", "epic",
+                            "general", "fire", "bright", "warm", "punchy", "wide", "cinema", "natural"],
+                   help=_tr("风格：auto 自动（AI 推荐，默认）/ balanced 均衡 / full 饱满 / crisp 透亮 / vintage 复古 / impact 冲击 / airy 空灵 / epic 史诗（旧名字也还能用）"))
     s.add_argument("--strength", type=float, default=1.0, help=_tr("风格强度 0–2，默认 1"))
     s.add_argument("--low", type=float, default=0.0, help=_tr("低频微调 dB（-6 到 6）"))
     s.add_argument("--mid", type=float, default=0.0, help=_tr("中频微调 dB"))

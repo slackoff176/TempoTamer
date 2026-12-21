@@ -47,42 +47,45 @@ PRESETS = [
 # glue compression (dB of gain reduction on loud passages), stereo width above 150 Hz and
 # tape-style saturation. All scaled by the strength control (0 = off, 1 = normal, 2 = heavy).
 STYLES = {
-    # Each style has a signature in the 300 Hz-4 kHz range (what earbuds and phones actually play)
-    # and its own dynamics, so they sound different even at the same loudness.
-    "general": dict(label=_tr("通用"), desc=_tr("按商业发行曲的平均音色平衡，轻度多段压缩，适合大多数歌"),
-                    eq=[], glue=2.0, attack=0.03,
-                    fx=dict(multiband=dict(gr=(1.5, 1.5, 1.0)), imager=(0.8, 1.0, 1.1))),
-    "fire": dict(label=_tr("热烈"), desc=_tr("又密又亮又炸：并联压缩把整体压得很满，激励器加光泽，适合流行、电子、摇滚"),
+    # Our own seven styles. Each has a signature in the 300 Hz-4 kHz range (what earbuds and phones
+    # actually play) and its own dynamics, so they sound different even at the same loudness. The
+    # lightest touch is "balanced" at a low strength, so there is no separate "almost nothing" style.
+    "balanced": dict(label=_tr("均衡"), desc=_tr("按商业发行曲的平均音色平衡，轻度多段压缩，适合大多数歌；强度调低就是最轻的处理"),
+                     eq=[], glue=2.0, attack=0.03,
+                     fx=dict(multiband=dict(gr=(1.5, 1.5, 1.0)), imager=(0.8, 1.0, 1.1))),
+    "full": dict(label=_tr("饱满"), desc=_tr("又密又亮又响：并联压缩把整体填满，激励器加光泽，适合流行、电子、摇滚"),
                  eq=[("lshelf", 80, 3.5, 0), ("peak", 450, -2.0, 1.2), ("peak", 3000, 3.0, 1.5),
                      ("hshelf", 9000, 3.0, 0)], glue=4.0, attack=0.02,
                  fx=dict(parallel=0.6, multiband=dict(gr=(3.0, 3.0, 3.0), gains=(1.0, 0.0, 1.5)),
                          exciter=0.6, imager=(0.7, 1.15, 1.25))),
-    "bright": dict(label=_tr("清晰"), desc=_tr("人声和细节往前跳：挖掉浑浊的低中频，2～5 kHz 明显提出来"),
-                   eq=[("peak", 300, -4.0, 1.2), ("peak", 3500, 4.0, 1.5), ("hshelf", 8000, 3.0, 0)],
-                   glue=2.0, attack=0.03,
-                   fx=dict(multiband=dict(gr=(1.0, 1.5, 0.0), gains=(-1.0, 0.0, 1.0)), exciter=0.8)),
-    "warm": dict(label=_tr("温暖"), desc=_tr("磁带味：200～500 Hz 厚起来，刺耳的 2～5 kHz 收回去，带一点饱和"),
-                 eq=[("peak", 300, 4.0, 1.5), ("peak", 3500, -3.5, 1.5), ("hshelf", 8000, -3.0, 0)],
-                 glue=2.5, attack=0.03,
-                 fx=dict(tape=0.7, multiband=dict(gr=(2.0, 1.5, 0.5), gains=(0.5, 0.0, -1.5)),
-                         imager=(0.8, 0.9, 0.85))),
-    "punchy": dict(label=_tr("有力"), desc=_tr("拳击感：鼓的起音明显放大，低频收紧到中间，中低频挖空让鼓更清楚"),
+    "crisp": dict(label=_tr("透亮"), desc=_tr("人声和细节往前跳：挖掉浑浊的低中频，2～5 kHz 明显提出来"),
+                  eq=[("peak", 300, -4.0, 1.2), ("peak", 3500, 4.0, 1.5), ("hshelf", 8000, 3.0, 0)],
+                  glue=2.0, attack=0.03,
+                  fx=dict(multiband=dict(gr=(1.0, 1.5, 0.0), gains=(-1.0, 0.0, 1.0)), exciter=0.8)),
+    "vintage": dict(label=_tr("复古"), desc=_tr("老磁带的味道：200～500 Hz 厚起来，刺耳的 2～5 kHz 收回去，带一点饱和"),
+                    eq=[("peak", 300, 4.0, 1.5), ("peak", 3500, -3.5, 1.5), ("hshelf", 8000, -3.0, 0)],
+                    glue=2.5, attack=0.03,
+                    fx=dict(tape=0.7, multiband=dict(gr=(2.0, 1.5, 0.5), gains=(0.5, 0.0, -1.5)),
+                            imager=(0.8, 0.9, 0.85))),
+    "impact": dict(label=_tr("冲击"), desc=_tr("鼓一下一下打在脸上：起音明显放大，低频收紧到中间，中低频挖空让鼓更清楚"),
                    eq=[("lshelf", 85, 4.0, 0), ("peak", 450, -4.0, 1.2), ("peak", 2500, 3.0, 1.2)],
                    glue=2.0, attack=0.08,
                    fx=dict(transient=1.0, multiband=dict(gr=(3.0, 1.0, 0.5), ratio=4.0, attack=0.04),
                            imager=(0.5, 1.0, 1.05))),
-    "wide": dict(label=_tr("宽广"), desc=_tr("空间感：立体声明显变宽，加一层混响和空气感，适合氛围和抒情"),
-                 eq=[("peak", 250, -2.0, 1.2), ("peak", 5000, 1.5, 1.5), ("hshelf", 10000, 3.0, 0)],
-                 glue=2.0, attack=0.03,
-                 fx=dict(exciter=0.3, imager=(0.8, 1.7, 2.0), reverb=(0.25, 1.6))),
-    "cinema": dict(label=_tr("电影"), desc=_tr("大场面：低频下潜更深、声场更开、更长的混响尾巴"),
-                   eq=[("lshelf", 70, 3.5, 0), ("peak", 400, -3.0, 1.2), ("peak", 2000, 1.5, 1.5),
-                       ("hshelf", 10000, 2.5, 0)], glue=2.0, attack=0.03,
-                   fx=dict(multiband=dict(gr=(2.0, 1.0, 1.0), gains=(1.0, 0.0, 0.5)), transient=-0.2,
-                           imager=(0.9, 1.4, 1.6), reverb=(0.3, 2.6))),
-    "natural": dict(label=_tr("自然"), desc=_tr("处理最轻：几乎不改音色，保留原曲的动态"),
-                    eq=[], glue=0.0, attack=0.03, auto_eq=0.3, fx={}),
+    "airy": dict(label=_tr("空灵"), desc=_tr("轻、亮、开阔：低中频收薄，人声上方加空气感，立体声最宽，中短混响，适合氛围和抒情"),
+                 eq=[("peak", 250, -3.5, 1.4), ("peak", 4500, 2.5, 1.5), ("hshelf", 10000, 3.5, 0)],
+                 glue=1.5, attack=0.03,
+                 fx=dict(exciter=0.4, imager=(0.7, 1.8, 2.1), reverb=(0.22, 1.3))),
+    "epic": dict(label=_tr("史诗"), desc=_tr("厚、暗、大：150～250 Hz 加厚度，刺耳的 2～4 kHz 收一点，长混响拉出纵深，整体压得更大气"),
+                 eq=[("lshelf", 70, 3.0, 0), ("peak", 200, 3.5, 1.3), ("peak", 3000, -2.5, 1.5),
+                     ("hshelf", 9000, -1.5, 0)], glue=3.0, attack=0.03,
+                 fx=dict(multiband=dict(gr=(2.5, 2.0, 1.0), gains=(1.0, 0.5, -0.5)), transient=-0.2,
+                         imager=(0.9, 1.2, 1.3), reverb=(0.32, 3.0))),
 }
+
+# names used before v1.2 (still accepted from the command line and old settings)
+OLD_STYLE_NAMES = {"general": "balanced", "natural": "balanced", "fire": "full", "bright": "crisp",
+                   "warm": "vintage", "punchy": "impact", "wide": "airy", "cinema": "epic"}
 
 
 def band_curve(moves, freqs=None) -> np.ndarray:
@@ -372,7 +375,7 @@ class MasterResult:
     drum_auto: bool = True
     pan_amount: float = 0.0
     eq_db: list = field(default_factory=list)
-    style: str = "general"
+    style: str = "balanced"
     strength: float = 1.0
     reference: str = ""
     reference_lufs: float | None = None
@@ -385,11 +388,15 @@ class MasterResult:
 
 
 def master_audio(path, out_dir, presets=("stream",), custom_lufs=None, drum="auto", pan_amount=0.6,
-                 eq_strength=0.5, progress=None, style="general", strength=1.0, user_eq=(0.0, 0.0, 0.0),
-                 reference=None, match_ref_loudness=True) -> MasterResult:
+                 eq_strength=0.5, progress=None, style="balanced", strength=1.0, user_eq=(0.0, 0.0, 0.0),
+                 reference=None, match_ref_loudness=True, partial=None) -> MasterResult:
     """style: a STYLES key; strength 0-2 scales the style and the auto EQ; user_eq = (low, mid,
     high) dB; reference: a song whose tone (and, by default, loudness) to match instead of the
-    built-in commercial average."""
+    built-in commercial average.
+
+    partial(stage, data), if given, gets each result as soon as it exists: "style" (style, strength,
+    advice) once the style is chosen, "outputs" (paths, after, before_lufs) once the mastered WAVs
+    are written, before the comparison previews are made."""
     import soundfile as sf
     from pathlib import Path
     from .audio_tools import load_audio, to_stereo
@@ -410,12 +417,15 @@ def master_audio(path, out_dir, presets=("stream",), custom_lufs=None, drum="aut
         say(0.05, _tr("AI 分析曲风和歌曲特点…"))
         advice = advise(x, sr)
         style, strength = advice.style, advice.strength * strength
-    st = STYLES.get(style, STYLES["general"])
+    style = OLD_STYLE_NAMES.get(style, style)
+    st = STYLES.get(style, STYLES["balanced"])
     k = float(np.clip(strength, 0.0, 2.0))
     res = MasterResult(before_lufs=loudness(x, sr), before_tp=true_peak_db(x), pan_amount=pan_amount,
-                       style=style if style in STYLES else "general", strength=k)
+                       style=style if style in STYLES else "balanced", strength=k)
     if advice is not None:
         res.advice = advice.line()
+    tell = partial or (lambda stage, data: None)
+    tell("style", {"style": res.style, "strength": k, "advice": res.advice})
     say(0.08, _tr("分析鼓的音量…"))
     res.drum_ratio_before = drum_ratio(mono, sr)
     if drum == "auto":
@@ -460,7 +470,7 @@ def master_audio(path, out_dir, presets=("stream",), custom_lufs=None, drum="aut
         z, gr, frac = finish(y, sr, lufs, ceil, glue_db=glue, attack=st["attack"])
         name = {"stream": _tr("流媒体-14LUFS"), "apple": "AppleMusic-16LUFS", "loud": _tr("短视频外放-10LUFS"),
                 "ref": _tr("参考曲响度{0:g}LUFS", lufs)}.get(key, _tr("自定义{0:g}LUFS", lufs))
-        if res.style != "general":
+        if res.style != "balanced":
             name = f"{st['label']}_{name}"
         p = out / _tr("{0}_母带_{1}.wav", stem, name)
         sf.write(str(p), z, sr, subtype="PCM_24")
@@ -468,6 +478,7 @@ def master_audio(path, out_dir, presets=("stream",), custom_lufs=None, drum="aut
         L, tp = loudness(z, sr), true_peak_db(z)
         res.after[key] = (round(L, 1), round(tp, 1), round(tp - L, 1))
         finished[key] = (z, lufs)
+    tell("outputs", {"paths": list(res.outputs.values()), "after": dict(res.after), "before_lufs": res.before_lufs})
 
     say(0.92, _tr("生成对比试听…"))
     key0 = targets[0][0]
@@ -562,7 +573,7 @@ def style_previews(path, out_dir, strength=1.0, user_eq=(0.0, 0.0, 0.0), referen
         if key is None:
             z, _, _ = finish(seg, sr, lufs, -1.0)
         else:
-            st = STYLES["general"] if key == "ref" else STYLES[key]
+            st = STYLES["balanced"] if key == "ref" else STYLES[key]
             eq = (ref_eq if key == "ref" else auto_eq * st.get("auto_eq", 1.0) + k * band_curve(st["eq"])) + ueq
             y = process_tone(y0, sr, 0.0, 0.0, eq)                                  # EQ only
             y = FX.chain(y, sr, st["fx"], k)

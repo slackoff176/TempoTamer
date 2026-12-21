@@ -565,10 +565,15 @@ def _detect_key_safely(y):
 def lock_audio(path: str, out_dir: str, bpm: Optional[float] = None, click: bool = True,
                finer: bool = True, pad_to_grid: bool = True,
                half: bool = False, double: bool = False, tracker: str = "auto",
-               progress: Optional[Callable[[float, str], None]] = None) -> LockResult:
-    """Lock a whole song to one constant BPM: find beats → choose tempo → stretch beat by beat
-    (pitch unchanged) → line up with the DAW grid → detect key → measure the result."""
+               progress: Optional[Callable[[float, str], None]] = None,
+               partial: Optional[Callable[[str, dict], None]] = None) -> LockResult:
+    """Lock a whole song to one constant BPM: find beats → choose tempo → detect key → stretch
+    beat by beat (pitch unchanged) → line up with the DAW grid → measure the result.
+
+    partial(stage, data), if given, gets each result as soon as it exists, so the interface can
+    show it early: "tempo" (bpm, detected), "key" (key, key_alt), "audio" (path of the locked WAV)."""
     say = progress or (lambda f, m: None)
+    tell = partial or (lambda stage, data: None)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -586,6 +591,12 @@ def lock_audio(path: str, out_dir: str, bpm: Optional[float] = None, click: bool
     spb = 60.0 / target
     loc = 60.0 / np.diff(t)
     detected = 60.0 / float(np.median(np.diff(t)))
+    tell("tempo", {"bpm": target, "detected": detected})
+
+    say(0.3, _tr("分析调性…"))
+    key = _detect_key_safely(y)            # needs only the original audio, so it can come before stretching
+    if key is not None:
+        tell("key", {"key": key.name, "key_alt": key.alt})
 
     say(0.35, _tr("逐拍变速中（音高不变）…"))
     t = t[t > 0.01]
@@ -604,9 +615,8 @@ def lock_audio(path: str, out_dir: str, bpm: Optional[float] = None, click: bool
     tag = f"{target:.2f}".rstrip("0").rstrip(".")
     locked = str(out / _tr("{0}_锁定{1}bpm.wav", Path(path).stem, tag))
     sf.write(locked, z, sr, subtype="PCM_24")
+    tell("audio", {"path": locked})
 
-    say(0.7, _tr("分析调性…"))
-    key = _detect_key_safely(y)
     say(0.75, _tr("检查结果…"))
     grid0 = T0 + pad
     err, t2, loc2, sel = _measure_result(z, sr, engine, target, grid0, pad, spb, sub, free)

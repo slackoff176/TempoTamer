@@ -22,7 +22,7 @@ Songs from Suno, Udio or MiniMax aren't made to a click track. The tempo drifts,
 
 - **🎯 Tempo lock**: locks the whole song to one constant BPM with bar lines on the grid and pitch unchanged. Free-time intros and slowing endings are detected and left as they were played
 - **🎼 Key detection**: the song's key, plus the second where any key change happens
-- **🎚️ One-stop mastering**: 8 effect-chain styles, with AI that listens to the genre and picks one for you. Tames harsh drums, tightens the stereo image and balances the EQ, then exports loudness versions for each use (streaming / Apple Music / short video). Free reference-track matching included
+- **🎚️ One-stop mastering**: 7 effect-chain styles, with AI that listens to the genre and picks one for you. Tames harsh drums, tightens the stereo image and balances the EQ, then exports loudness versions for each use (streaming / Apple Music / short video). Free reference-track matching included
 - **🎛️ Stem balancing**: rebalances Suno stem volumes, fixing drums that are too loud or vocals buried in the mix in one click
 - **🎹 MIDI alignment**: pulls all of Suno's stem MIDIs back onto the grid together, checks them against the stem audio, removes extra notes, fills in missing ones and assembles a complete arrangement
 - **🎸 Timbre tags**: names what each stem sounds like (Rhodes, 808, nylon guitar, guzheng…) and writes it into the MIDI track names, so it's easy to find in any DAW

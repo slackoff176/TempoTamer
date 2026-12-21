@@ -25,6 +25,7 @@ from .core import Suno2dawError, do_arrange, do_grid, do_inspect, do_lock, do_ma
 from .master import STYLES
 from .midi_tools import TempoMap
 from .quantize import GRIDS
+from .stream import run_streaming
 
 PAGES = [_tr("锁 BPM"), _tr("母带导出"), _tr("分轨混音"), _tr("一键整理编曲"), _tr("节拍校正")]
 AUDIO_TYPES = [".wav", ".mp3", ".flac", ".ogg", ".aif", ".aiff"]
@@ -135,28 +136,35 @@ def _key_stat(x):
     return (_tr("调性"), tonic, mode, note, False)
 
 
-def on_lock(audio, bpm, speed, fast, progress=gr.Progress()):
-    if not audio:
-        return LOCK_EMPTY[:6] + (ui.error_html(_tr("先拖入一首歌。")),)
-    work = _workdir()
-    src = _nice_copy(audio, work)
-    try:
-        res = do_lock(src, str(work / _tr("锁定结果")), float(bpm) if bpm and bpm > 0 else None,
-                      click=True, finer=not fast, half=(speed == "½×"), double=(speed == "2×"),
-                      progress=lambda f, msg: progress(f, desc=msg))
-    except Suno2dawError as e:
-        return LOCK_EMPTY[:6] + (ui.error_html(_tr("出错了：{0}", e)),)
-    except Exception as e:
-        return LOCK_EMPTY[:6] + (ui.error_html(_tr("{0}：{1}: {2}", BUG, type(e).__name__, e)),)
+def _pending(label):
+    """A stats card for a number that is still being worked out."""
+    return (label, "…", "", _tr("计算中"), False, 0)
+
+
+def _lock_stats_so_far(seen):
+    """Stats cards while locking: BPM and key appear as soon as they are known."""
+    t, k = seen.get("tempo"), seen.get("key")
+    bpm_card = ((_tr("DAW 工程速度设成"), fmt_bpm(t["bpm"]), "BPM", _tr("原曲中位 {0:.2f}", t['detected']), True,
+                 t["bpm"] / 200)
+                if t else _pending(_tr("DAW 工程速度设成")))
+    return ui.stats_html([bpm_card, _pending(_tr('原曲速度漂移')), _pending(_tr('锁定后拍点误差')),
+                          _pending(_tr("小节对齐")), _key_stat(k) if k else _pending(_tr("调性"))])
+
+
+def _lock_outputs(res):
+    """Everything the lock page shows once the job is finished."""
     x = res.extra
     lo, hi = ui.smoothed_range(x["curve_before"])
     bars = _tr("已对上小节线") if x["bar_aligned"] else _tr("只保证每一拍对上网格")
     stats = ui.stats_html([
-        (_tr("DAW 工程速度设成"), fmt_bpm(res.bpm), "BPM", _tr("原曲中位 {0:.2f}", x['detected']), True),
+        (_tr("DAW 工程速度设成"), fmt_bpm(res.bpm), "BPM", _tr("原曲中位 {0:.2f}", x['detected']), True,
+         res.bpm / 200),
         (_tr('原曲速度漂移'), f"{lo:.1f}–{hi:.1f}", "BPM",
-         _tr("本来就很稳") if x["steady_dev"] < 0.3 else _tr("最大偏离 {0:.2f} 拍", x['steady_dev']), False),
-        (_tr('锁定后拍点误差'), f"{x['err_median']:.1f}", "ms", _tr("95% 在 {0:.0f} ms 内", x['err_p95']), False),
-        (_tr("小节对齐"), "✓" if x["bar_aligned"] else "—", "", bars, False),
+         _tr("本来就很稳") if x["steady_dev"] < 0.3 else _tr("最大偏离 {0:.2f} 拍", x['steady_dev']), False,
+         (hi - lo) / 10),
+        (_tr('锁定后拍点误差'), f"{x['err_median']:.1f}", "ms", _tr("95% 在 {0:.0f} ms 内", x['err_p95']), False,
+         x['err_median'] / 30),
+        (_tr("小节对齐"), "✓" if x["bar_aligned"] else "—", "", bars, False, 1 if x["bar_aligned"] else 0),
         _key_stat(x),
     ])
     wave = ui.wave_svg(res.path, x["first_beat"], 60.0 / res.bpm, x["free"], x["pad"],
@@ -164,6 +172,34 @@ def on_lock(audio, bpm, speed, fast, progress=gr.Progress()):
     curve = ui.dual_tempo_svg(x["curve_before"], x["curve_after"], res.bpm, free=x["free"])
     report = ui.report_html(res.lines)
     return stats, res.path, res.preview_before, res.preview_after, wave, curve, report
+
+
+def on_lock(audio, bpm, speed, fast, progress=gr.Progress()):
+    """A generator: the page fills in step by step (BPM → key → WAV download → everything else)."""
+    if not audio:
+        yield LOCK_EMPTY[:6] + (ui.error_html(_tr("先拖入一首歌。")),)
+        return
+    work = _workdir()
+    src = _nice_copy(audio, work)
+    seen = {}
+    yield (_lock_stats_so_far(seen),) + LOCK_EMPTY[1:]
+
+    def job(partial):
+        return do_lock(src, str(work / _tr("锁定结果")), float(bpm) if bpm and bpm > 0 else None,
+                       click=True, finer=not fast, half=(speed == "½×"), double=(speed == "2×"),
+                       progress=lambda f, msg: progress(f, desc=msg), partial=partial)
+    keep = gr.update()
+    try:
+        for stage, data in run_streaming(job):
+            if stage == "done":
+                yield _lock_outputs(data)
+                return
+            seen[stage] = data
+            yield (_lock_stats_so_far(seen), data["path"] if stage == "audio" else keep) + (keep,) * 5
+    except Suno2dawError as e:
+        yield LOCK_EMPTY[:6] + (ui.error_html(_tr("出错了：{0}", e)),)
+    except Exception as e:
+        yield LOCK_EMPTY[:6] + (ui.error_html(_tr("{0}：{1}: {2}", BUG, type(e).__name__, e)),)
 
 
 # ---------------------------------------------------------------- MIDI: arrange / grid
@@ -175,42 +211,47 @@ MASTER_EMPTY = (ui.stats_html([(_tr("响度"), "—", "LUFS", _tr("母带后显�
                                ("EQ", "—", "", _tr("向商业发行曲靠拢"), False), (_tr("声像"), "—", "", _tr("偏一边的乐器往中间收"), False)]),
                 None, None, None, None, None, ui.eq_svg([]), ui.empty_panel(_tr("母带后，这里显示报告"), 230))
 
+PRESET_SHORT = dict(zip(MASTER_PRESETS, (_tr("流媒体\n−14 LUFS"), "Apple Music\n−16 LUFS", _tr("短视频 / 外放\n−10 LUFS"))))
 AUTO_LABEL = _tr("自动（AI 推荐）")
 MASTER_STYLES = {AUTO_LABEL: "auto", **{v["label"]: k for k, v in STYLES.items()}}
 STYLE_DESC = {AUTO_LABEL: _tr("AI 先听曲风（R&B、抒情、EDM、钢琴……）和歌曲本身的动态、亮度、宽度，再自动选风格和强度"),
               **{v["label"]: v["desc"] for v in STYLES.values()}}
 
 
-def on_master(audio, lock_first, presets, custom, drum_auto, drum_db, pan, eq, style, strength,
-              eq_low, eq_mid, eq_high, ref, ref_loud, progress=gr.Progress()):
-    if not audio:
-        return MASTER_EMPTY[:7] + (ui.error_html(_tr("请先放入一首歌。")),)
-    keys = tuple(MASTER_PRESETS[p] for p in (presets or []) if p in MASTER_PRESETS)
-    custom_lufs = float(custom) if custom and float(custom) < 0 else None
-    if not keys and custom_lufs is None and not (ref and ref_loud):
-        return MASTER_EMPTY[:7] + (ui.error_html(_tr("请至少选一个响度目标。")),)
-    try:
-        work = Path(tempfile.mkdtemp(prefix="tt_master_"))
-        src = work / Path(audio).name
-        shutil.copy(audio, src)
-        res = do_master(str(src), str(work / _tr("母带结果")), presets=keys, custom_lufs=custom_lufs,
-                        drum="auto" if drum_auto else float(drum_db), pan_amount=float(pan),
-                        eq_strength=float(eq), lock_first=bool(lock_first),
-                        style=MASTER_STYLES.get(style, "auto"), strength=float(strength),
-                        user_eq=(float(eq_low), float(eq_mid), float(eq_high)),
-                        reference=ref or None, match_ref_loudness=bool(ref_loud),
-                        progress=lambda f, msg: progress(f, desc=msg))
-    except Suno2dawError as e:
-        return MASTER_EMPTY[:7] + (ui.error_html(_tr("出错了：{0}", e)),)
-    except Exception as e:
-        return MASTER_EMPTY[:7] + (ui.error_html(_tr("{0}：{1}: {2}", BUG, type(e).__name__, e)),)
+def _master_stats_so_far(seen, lock_first, strength, ref):
+    """Stats cards while mastering: BPM / key, the chosen style and the loudness appear as soon as
+    each is known; drums, EQ and pan come with the final result."""
+    out = seen.get("outputs")
+    if out:
+        L0, tp0, _ = next(iter(out["after"].values()))
+        items = [(_tr('母带后响度'), f"{L0:.1f}", "LUFS", _tr("原曲 {0:.1f}，真峰值 {1:.1f}", out["before_lufs"], tp0), True)]
+    else:
+        items = [_pending(_tr('母带后响度'))]
+    if lock_first:
+        t, k = seen.get("tempo"), seen.get("key")
+        items.append(("BPM", fmt_bpm(t["bpm"]), "", (k or {}).get("key") or "", False) if t else _pending("BPM"))
+    items.append(_pending(_tr('鼓')))
+    st = seen.get("style")
+    if ref:
+        items.append((_tr("风格"), _tr("参考曲"), "", _tr("向「{0}」靠拢", Path(ref).stem[:12]), False))
+    elif st:
+        items.append((_tr("风格"), STYLES.get(st["style"], STYLES["balanced"])["label"], "",
+                      _tr("强度 {0:.1f}", float(strength)), False))
+    else:
+        items.append(_pending(_tr("风格")))
+    items += [_pending("EQ"), _pending(_tr('声像'))]
+    return ui.stats_html(items)
+
+
+def _master_outputs(res, strength, pan):
+    """Everything the mastering page shows once the job is finished."""
     r = res.extra["r"]
     k0, (L0, tp0, plr0) = next(iter(r.after.items()))
     big = max((abs(v) for v in r.eq_db), default=0)
     items = [(_tr('母带后响度'), f"{L0:.1f}", "LUFS", _tr("原曲 {0:.1f}，真峰值 {1:.1f}", r.before_lufs, tp0), True),
              (_tr('鼓'), f"{r.drum_db:.1f}" if r.drum_db < -0.05 else _tr('不动'), "dB" if r.drum_db < -0.05 else "",
               (_tr("自动：偏响，已压") if r.drum_db < -0.05 else _tr("自动：正常范围")) if r.drum_auto else _tr("手动"), False),
-             (_tr("风格"), _tr("参考曲") if r.reference else STYLES.get(r.style, STYLES["general"])["label"], "",
+             (_tr("风格"), _tr("参考曲") if r.reference else STYLES.get(r.style, STYLES["balanced"])["label"], "",
               _tr("向「{0}」靠拢", Path(r.reference).stem[:12]) if r.reference else _tr("强度 {0:.1f}", float(strength)), False),
              ("EQ", f"±{big:.1f}" if big > 0.3 else _tr('基本不动'), "dB" if big > 0.3 else "", _tr('最大调整量'), False),
              (_tr('声像'), f"{int(round(float(pan) * 100))}%", "", _tr('偏一边的乐器往中间收'), False)]
@@ -219,6 +260,47 @@ def on_master(audio, lock_first, presets, custom, drum_auto, drum_db, pan, eq, s
     files = list(res.outputs)
     return (ui.stats_html(items), files, r.preview_before, r.preview_after, r.phone_before, r.phone_after,
             ui.eq_svg(r.eq_db), ui.report_html(res.lines))
+
+
+def on_master(audio, lock_first, presets, custom, drum_auto, drum_db, pan, eq, style, strength,
+              eq_low, eq_mid, eq_high, ref, ref_loud, progress=gr.Progress()):
+    """A generator: BPM / key, then the style, then the WAV downloads appear as each step finishes;
+    the A/B previews and the full report come last."""
+    if not audio:
+        yield MASTER_EMPTY[:7] + (ui.error_html(_tr("请先放入一首歌。")),)
+        return
+    keys = tuple(MASTER_PRESETS[p] for p in (presets or []) if p in MASTER_PRESETS)
+    custom_lufs = float(custom) if custom and float(custom) < 0 else None
+    if not keys and custom_lufs is None and not (ref and ref_loud):
+        yield MASTER_EMPTY[:7] + (ui.error_html(_tr("请至少选一个响度目标。")),)
+        return
+    seen = {}
+    yield (_master_stats_so_far(seen, lock_first, strength, ref),) + MASTER_EMPTY[1:]
+
+    def job(partial):
+        work = Path(tempfile.mkdtemp(prefix="tt_master_"))
+        src = work / Path(audio).name
+        shutil.copy(audio, src)
+        return do_master(str(src), str(work / _tr("母带结果")), presets=keys, custom_lufs=custom_lufs,
+                         drum="auto" if drum_auto else float(drum_db), pan_amount=float(pan),
+                         eq_strength=float(eq), lock_first=bool(lock_first),
+                         style=MASTER_STYLES.get(style, "auto"), strength=float(strength),
+                         user_eq=(float(eq_low), float(eq_mid), float(eq_high)),
+                         reference=ref or None, match_ref_loudness=bool(ref_loud),
+                         progress=lambda f, msg: progress(f, desc=msg), partial=partial)
+    keep = gr.update()
+    try:
+        for stage, data in run_streaming(job):
+            if stage == "done":
+                yield _master_outputs(data, strength, pan)
+                return
+            seen[stage] = data
+            yield ((_master_stats_so_far(seen, lock_first, strength, ref),
+                    data["paths"] if stage == "outputs" else keep) + (keep,) * 6)
+    except Suno2dawError as e:
+        yield MASTER_EMPTY[:7] + (ui.error_html(_tr("出错了：{0}", e)),)
+    except Exception as e:
+        yield MASTER_EMPTY[:7] + (ui.error_html(_tr("{0}：{1}: {2}", BUG, type(e).__name__, e)),)
 
 
 def on_style_preview(audio, strength, eq_low, eq_mid, eq_high, ref, drum_auto, drum_db, pan, eq,
@@ -338,32 +420,32 @@ def theme():
         block_label_background_fill=ui.PANEL, block_label_text_color=ui.MUTED,
         block_title_text_color=ui.MUTED, block_radius="12px", block_shadow="none",
         border_color_primary=ui.LINE, border_color_accent=ui.ACCENT,
-        input_background_fill=ui.BG, input_border_color="#333741", input_border_color_focus=ui.ACCENT,
+        input_background_fill=ui.BG, input_border_color="#45423E", input_border_color_focus=ui.ACCENT,
         input_placeholder_color=ui.FAINT, input_radius="8px", input_shadow="none",
-        button_primary_background_fill=ui.ACCENT, button_primary_background_fill_hover="#FFB940",
-        button_primary_text_color="#1A1404", button_primary_border_color=ui.ACCENT,
-        button_secondary_background_fill="transparent", button_secondary_background_fill_hover="#1C1E24",
-        button_secondary_text_color=ui.TEXT, button_secondary_border_color="#333741",
+        button_primary_background_fill=ui.ACCENT, button_primary_background_fill_hover="#EBA383",
+        button_primary_text_color="#FFFFFF", button_primary_border_color=ui.ACCENT,
+        button_secondary_background_fill="transparent", button_secondary_background_fill_hover="#2B2926",
+        button_secondary_text_color=ui.TEXT, button_secondary_border_color="#45423E",
         button_large_radius="10px", button_small_radius="8px",
         checkbox_background_color=ui.BG, checkbox_background_color_selected=ui.ACCENT,
-        checkbox_border_color="#333741", checkbox_border_color_selected=ui.ACCENT,
-        checkbox_label_background_fill="transparent", checkbox_label_background_fill_selected="#2A2D35",
-        checkbox_label_border_color="#333741", checkbox_label_text_color=ui.TEXT,
+        checkbox_border_color="#45423E", checkbox_border_color_selected=ui.ACCENT,
+        checkbox_label_background_fill="transparent", checkbox_label_background_fill_selected="#3A3835",
+        checkbox_label_border_color="#45423E", checkbox_label_text_color=ui.TEXT,
         checkbox_label_text_color_selected=ui.TEXT_HI,
-        slider_color=ui.ACCENT, color_accent=ui.ACCENT, color_accent_soft="#2A2410",
-        link_text_color=ui.ACCENT, link_text_color_hover="#FFC35C",
+        slider_color=ui.ACCENT, color_accent=ui.ACCENT, color_accent_soft="#3A2620",
+        link_text_color=ui.ACCENT, link_text_color_hover="#EBA383",
         panel_background_fill=ui.PANEL, panel_border_color=ui.LINE,
         table_border_color=ui.LINE, code_background_fill=ui.BG,
         loader_color=ui.ACCENT, stat_background_fill=ui.ACCENT,
         table_even_background_fill=ui.PANEL, table_odd_background_fill=ui.PANEL,
-        table_row_focus="#1C1E24", table_text_color=ui.TEXT,
+        table_row_focus="#2B2926", table_text_color=ui.TEXT,
     )
     import inspect
     allowed = set(inspect.signature(gr.themes.Base.set).parameters)
     both = {k: v for k, v in dark.items() if k in allowed}
     # same colours in the browser's dark mode, so the look never flips to light
     both.update({k + "_dark": v for k, v in dark.items() if k + "_dark" in allowed})
-    return gr.themes.Base(primary_hue="amber", neutral_hue="zinc", font=sans, font_mono=mono).set(**both)
+    return gr.themes.Base(primary_hue="orange", neutral_hue="zinc", font=sans, font_mono=mono).set(**both)
 
 
 LANGS = {"中文": "zh", "English": "en"}
@@ -385,11 +467,11 @@ LANG_JS = """(v) => {
 LANG_CSS = """
 #tt-lang { background: transparent !important; border: none !important; padding: 0 8px !important; }
 #tt-lang .wrap { display: flex; gap: 6px; }
-#tt-lang label { flex: 1; justify-content: center; background: #16181D !important; border: 1px solid #262930 !important;
+#tt-lang label { flex: 1; justify-content: center; background: #242320 !important; border: 1px solid #363431 !important;
                  color: #A3A09A !important; border-radius: 8px !important; padding: 6px 8px !important; font-size: 12px !important;
                  box-shadow: none !important; cursor: pointer; }
 #tt-lang label input { display: none !important; }
-#tt-lang label.selected, #tt-lang label:has(input:checked) { color: #EDEAE4 !important; border-color: #4A4D55 !important; }
+#tt-lang label.selected, #tt-lang label:has(input:checked) { color: #EDEAE4 !important; border-color: #5A5752 !important; }
 """
 
 
@@ -404,7 +486,7 @@ def on_lang(choice):
 
 
 def build() -> "gr.Blocks":
-    with gr.Blocks(title=_tr("TempoTamer · AI 音乐对齐")) as demo:
+    with gr.Blocks(title=_tr("TempoTamer · AI 音乐对齐"), fill_width=True) as demo:
         with gr.Row(elem_id="tt-shell", equal_height=False):
             with gr.Column(elem_id="tt-side", scale=0, min_width=220):
                 gr.HTML(ui.logo_html(), elem_classes="tt-html")
@@ -425,7 +507,7 @@ def build() -> "gr.Blocks":
                         with gr.Column(scale=1, min_width=280, elem_classes="tt-card"):
                             l_bpm = gr.Number(value=0, label=_tr("目标 BPM（0 = 自动）"), minimum=0, maximum=400)
                             l_speed = gr.Radio([_tr("自动"), "½×", "2×"], value=_tr("自动"), label=_tr("速度（相对自动结果）"),
-                                               info=_tr("慢歌被测成两倍速选 ½×，想要双倍速选 2×"))
+                                               info=_tr("慢歌被测成两倍速选 ½×，想要双倍速选 2×"), elem_classes="tt-tiles tt-tiles-solid")
                             l_fast = gr.Checkbox(value=False, label=_tr("快速模式（音质稍差）"))
                     with gr.Row():
                         l_btn = gr.Button(_tr("开始锁定"), variant="primary", size="lg", scale=2)
@@ -447,36 +529,46 @@ def build() -> "gr.Blocks":
 
                 # ---- one-stop mastering export
                 with gr.Column(visible=False) as page_master:
-                    gr.HTML(ui.page_header(_tr("母带导出"),
-                                           _tr("一站式：锁 BPM、识别调性、压鼓、选风格、平衡 EQ 和声像，可以匹配参考曲，按用途做响度，一次导出多个版本。")))
-                    with gr.Row(equal_height=True):
-                        m_audio = gr.File(label=_tr("整首歌（WAV / MP3 / FLAC）"), file_types=AUDIO_TYPES,
-                                          type="filepath", scale=2, height=220, elem_id="m-audio")
-                        with gr.Column(scale=1, min_width=300, elem_classes="tt-card"):
+                    with gr.Row(equal_height=True, elem_classes="tt-headrow"):
+                        gr.HTML(ui.page_header(_tr("母带导出"),
+                                               _tr("一站式：锁 BPM、识别调性、压鼓、选风格、平衡 EQ 和声像，可以匹配参考曲，按用途做响度，一次导出多个版本。")),
+                                elem_classes="tt-html", scale=1)
+                        m_btn = gr.Button(_tr("导出母带"), variant="primary", size="lg", scale=0, min_width=170,
+                                          elem_classes="tt-export")
+                    # B2 layout: [song + loudness | result cards] / style tiles / [strength + EQ | A/B listening]
+                    with gr.Row(equal_height=True, elem_classes="tt-toprow"):
+                        with gr.Column(scale=2, min_width=340, elem_classes="tt-card tt-songcard"):
+                            m_audio = gr.File(label=_tr("整首歌（WAV / MP3 / FLAC）"), file_types=AUDIO_TYPES,
+                                              type="filepath", height=100, elem_id="m-audio")
                             m_lock = gr.Checkbox(value=True, label=_tr("先锁 BPM、识别调性（一站式）"))
-                            m_presets = gr.CheckboxGroup(list(MASTER_PRESETS), label=_tr("响度目标（可多选，每个导出一个文件）"),
-                                                         value=[list(MASTER_PRESETS)[0], list(MASTER_PRESETS)[2]])
-                            m_custom = gr.Number(value=0, label=_tr("自定义响度 LUFS（0 = 不用，例如 -12）"), maximum=0)
+                            m_presets = gr.CheckboxGroup([(PRESET_SHORT[k], k) for k in MASTER_PRESETS],
+                                                         label=_tr("响度目标（可多选，每个导出一个文件）"),
+                                                         value=[list(MASTER_PRESETS)[0], list(MASTER_PRESETS)[2]],
+                                                         elem_classes="tt-tiles tt-tiles-2line")
+                        with gr.Column(scale=4, min_width=520, elem_classes="tt-topstats"):
+                            m_stats = gr.HTML(MASTER_EMPTY[0], elem_classes="tt-html")
+                    with gr.Column(elem_classes="tt-card"):
+                        m_style = gr.Radio([(_tr("自动") if k == AUTO_LABEL else k, k) for k in MASTER_STYLES],
+                                           value=AUTO_LABEL, label=_tr("风格"), info=STYLE_DESC[AUTO_LABEL],
+                                           elem_classes="tt-tiles tt-tiles-solid tt-tiles-style")
                     with gr.Row(equal_height=True):
-                        with gr.Column(scale=2, elem_classes="tt-card"):
-                            m_style = gr.Radio(list(MASTER_STYLES), value=AUTO_LABEL, label=_tr("风格"),
-                                               info=STYLE_DESC[AUTO_LABEL])
-                        with gr.Column(scale=1, min_width=300, elem_classes="tt-card"):
+                        with gr.Column(scale=2, min_width=320, elem_classes="tt-card"):
                             m_strength = gr.Slider(0, 2, value=1, step=0.1, label=_tr("强度"),
                                                    info=_tr("0 = 只做响度 · 1 = 正常 · 2 = 重"))
-                            with gr.Row():
-                                m_low = gr.Slider(-6, 6, value=0, step=0.5, label=_tr("低频"), min_width=80)
-                                m_mid = gr.Slider(-6, 6, value=0, step=0.5, label=_tr("中频"), min_width=80)
-                                m_high = gr.Slider(-6, 6, value=0, step=0.5, label=_tr("高频"), min_width=80)
-                    with gr.Row(equal_height=True):
-                        m_cmp = gr.Button(_tr("🎧 一键试听全部风格（约半分钟，挑好再导出）"), variant="primary", scale=1)
-                    m_switch = gr.HTML(ui.style_switch_html([]), elem_classes="tt-html")
-                    with gr.Accordion(_tr("参考曲匹配：上传一首喜欢的歌，音色和响度向它靠拢"), open=False):
+                            m_low = gr.Slider(-6, 6, value=0, step=0.5, label=_tr("低频"))
+                            m_mid = gr.Slider(-6, 6, value=0, step=0.5, label=_tr("中频"))
+                            m_high = gr.Slider(-6, 6, value=0, step=0.5, label=_tr("高频"))
+                        with gr.Column(scale=3, min_width=420, elem_classes="tt-card"):
+                            m_cmp = gr.Button(_tr("🎧 一键试听全部风格（约半分钟，挑好再导出）"), variant="primary",
+                                              elem_classes="tt-cmp")
+                            m_switch = gr.HTML(ui.style_switch_html([]), elem_classes="tt-html")
+                    with gr.Accordion(_tr("高级设置：参考曲匹配、自定义响度、压鼓、声像"), open=False):
+                        gr.Markdown(_tr("**参考曲匹配**：上传一首喜欢的歌，音色和响度向它靠拢"))
                         with gr.Row(equal_height=True):
                             m_ref = gr.File(label=_tr("参考曲（可选）"), file_types=AUDIO_TYPES, type="filepath",
                                             scale=2, height=120)
                             m_ref_loud = gr.Checkbox(value=True, label=_tr("另外导出一个和参考曲一样响的版本"), scale=1)
-                    with gr.Accordion(_tr("处理细节（一般不用改）"), open=False):
+                        m_custom = gr.Number(value=0, label=_tr("自定义响度 LUFS（0 = 不用，例如 -12）"), maximum=0)
                         with gr.Row():
                             m_drum_auto = gr.Checkbox(value=True, label=_tr("鼓的音量自动判断"))
                             m_drum = gr.Slider(-9, 0, value=-6, step=0.5, label=_tr("手动：鼓的中低频（dB）"),
@@ -486,24 +578,25 @@ def build() -> "gr.Blocks":
                                               info=_tr("把长期偏一边的乐器往中间收；0 = 不动"))
                             m_eq = gr.Slider(0, 1, value=0.5, step=0.05, label=_tr("EQ 力度"),
                                              info=_tr("向商业发行曲的平均频谱靠拢的程度；0 = 不动"))
-                    with gr.Row(equal_height=False):
-                        m_btn = gr.Button(_tr("开始制作"), variant="primary", size="lg", scale=2)
-                        m_out = gr.File(label=_tr("下载母带（每个响度目标一个 WAV）"), interactive=False, scale=1, height=120)
-                    m_stats = gr.HTML(MASTER_EMPTY[0], elem_classes="tt-html")
-                    with gr.Row():
-                        m_before = gr.Audio(label=_tr("A · 原曲（调到同样响度）"), interactive=False)
-                        m_after = gr.Audio(label=_tr("B · 母带后"), interactive=False)
-                    with gr.Row():
-                        m_pbefore = gr.Audio(label=_tr("手机外放模拟 · 原曲"), interactive=False)
-                        m_pafter = gr.Audio(label=_tr("手机外放模拟 · 母带后"), interactive=False)
-                    with gr.Row(equal_height=False):
-                        with gr.Column(scale=3, min_width=420):
-                            m_eqplot = gr.HTML(MASTER_EMPTY[6], elem_classes="tt-html")
-                        with gr.Column(scale=2, min_width=300):
-                            m_report = gr.HTML(MASTER_EMPTY[7], elem_classes="tt-html")
+                    # results: hidden until the first export starts, so no empty boxes before that
+                    with gr.Column(visible=False) as m_results:
+                        m_out = gr.File(label=_tr("下载母带（每个响度目标一个 WAV）"), interactive=False, height=120)
+                        with gr.Row(equal_height=False):
+                            with gr.Column(scale=3, min_width=420):
+                                m_eqplot = gr.HTML(MASTER_EMPTY[6], elem_classes="tt-html")
+                            with gr.Column(scale=2, min_width=300):
+                                m_report = gr.HTML(MASTER_EMPTY[7], elem_classes="tt-html")
+                        with gr.Accordion(_tr("单独试听：原曲 / 母带后 / 手机外放模拟"), open=False):
+                            with gr.Row():
+                                m_before = gr.Audio(label=_tr("A · 原曲（调到同样响度）"), interactive=False)
+                                m_after = gr.Audio(label=_tr("B · 母带后"), interactive=False)
+                            with gr.Row():
+                                m_pbefore = gr.Audio(label=_tr("手机外放模拟 · 原曲"), interactive=False)
+                                m_pafter = gr.Audio(label=_tr("手机外放模拟 · 母带后"), interactive=False)
                     m_style.change(lambda v: gr.update(info=STYLE_DESC.get(v, "")), m_style, m_style)
                     m_cmp.click(on_style_preview, [m_audio, m_strength, m_low, m_mid, m_high, m_ref,
                                                    m_drum_auto, m_drum, m_pan, m_eq], [m_switch])
+                    m_btn.click(lambda: gr.update(visible=True), None, m_results)
                     m_btn.click(on_master, [m_audio, m_lock, m_presets, m_custom, m_drum_auto, m_drum, m_pan, m_eq,
                                              m_style, m_strength, m_low, m_mid, m_high, m_ref, m_ref_loud],
                                 [m_stats, m_out, m_before, m_after, m_pbefore, m_pafter, m_eqplot, m_report])
@@ -619,8 +712,8 @@ def serve():
     port = int(os.environ.get("TEMPOTAMER_PORT") or 0) or None
     browser = os.environ.get("TEMPOTAMER_NO_BROWSER") != "1"
     build().queue().launch(inbrowser=browser, server_name="127.0.0.1", server_port=port,
-                           theme=theme(), css=ui.CSS + ui.STYLE_SWITCH_CSS + LANG_CSS, head=ui.PLAYHEAD_JS,
-                           footer_links=[])
+                           theme=theme(), css=ui.CSS + ui.STYLE_SWITCH_CSS + ui.B2_CSS + LANG_CSS, head=ui.PLAYHEAD_JS + ui.B2_JS,
+                           footer_links=[], favicon_path=str(Path(__file__).resolve().parent / "data" / "icon.ico"))
 
 
 def main():

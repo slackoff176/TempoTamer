@@ -110,3 +110,39 @@ def test_fx_chain_runs_and_split_is_lossless():
     for key, st in STYLES.items():
         y = fx.chain(x, sr, st["fx"], 1.0)
         assert y.shape == x.shape and np.isfinite(y).all(), key
+
+
+def _too_alike(styles):
+    """Pairs of styles a listener can hardly tell apart: tone within 2.5 dB everywhere in
+    300 Hz-4 kHz (what earbuds and phones play), stereo width within 0.5, and the same strong
+    signature effects. "Wide" vs "Cinema" and "Natural" vs "General" (v1.1) failed this by ear."""
+    import itertools
+    from suno2daw.master import REF_CENTRES, band_curve
+    band = (REF_CENTRES >= 300) & (REF_CENTRES <= 4000)
+
+    def signature(fx):
+        strong = {"parallel": fx.get("parallel", 0) >= 0.5, "transient": abs(fx.get("transient", 0)) >= 0.5,
+                  "tape": fx.get("tape", 0) >= 0.5, "reverb": fx.get("reverb", (0, 0))[0] >= 0.2}
+        return {k for k, on in strong.items() if on}
+
+    def width(fx):
+        return float(np.mean(fx.get("imager", (1, 1, 1))[1:]))
+
+    bad = []
+    for a, b in itertools.combinations(styles, 2):
+        sa, sb = styles[a], styles[b]
+        tone = np.max(np.abs(band_curve(sa["eq"])[band] - band_curve(sb["eq"])[band]))
+        if tone < 2.5 and abs(width(sa["fx"]) - width(sb["fx"])) < 0.5 and signature(sa["fx"]) == signature(sb["fx"]):
+            bad.append((a, b))
+    return bad
+
+
+def test_styles_are_audibly_different():
+    from suno2daw.master import STYLES
+    assert not _too_alike(STYLES)
+
+
+def test_old_style_names_still_work():
+    from suno2daw.master import OLD_STYLE_NAMES, STYLES
+    assert all(v in STYLES for v in OLD_STYLE_NAMES.values())
+    assert not set(OLD_STYLE_NAMES) & set(STYLES)

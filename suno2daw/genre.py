@@ -23,31 +23,31 @@ TEMPLATES = ["{}", "this is {}", "a recording of {}"]
 # style is chosen by adding up the probabilities of all genres that map to it, which is far more
 # robust than trusting the single top genre.
 GENRES = [
-    (_tr("流行"), ["pop music", "a mainstream pop song with vocals"], "general", 1.0),
-    (_tr("流行抒情"), ["a slow emotional pop ballad with vocals", "a sad love ballad"], "warm", 0.8),
-    (_tr("钢琴独奏"), ["solo piano music", "a piano solo piece with no other instruments"], "natural", 0.8),
-    (_tr("古典 / 管弦"), ["classical orchestral music", "an orchestra playing classical music"], "cinema", 0.7),
-    (_tr("电影配乐"), ["epic cinematic film score", "movie soundtrack music"], "cinema", 1.0),
-    (_tr("氛围"), ["ambient atmospheric soundscape music", "drone ambient music"], "wide", 1.0),
-    ("Lo-fi", ["lo-fi hip hop beats", "chill lofi beat with vinyl crackle"], "warm", 1.0),
-    (_tr("R&B / 灵魂乐"), ["r&b soul music", "smooth rnb song with groove"], "warm", 0.9),
-    (_tr("爵士"), ["jazz music", "jazz band with saxophone and upright bass"], "natural", 0.9),
-    (_tr("民谣 / 原声"), ["acoustic folk song with acoustic guitar", "singer songwriter acoustic music"], "natural", 1.0),
-    (_tr("嘻哈 / 说唱"), ["hip hop rap music", "rapper rapping over a beat"], "punchy", 1.0),
-    ("Trap", ["trap music with 808 bass and hi hats"], "punchy", 1.1),
-    (_tr("电子舞曲 EDM"), ["edm electronic dance music", "festival edm drop"], "fire", 1.0),
-    ("House / Techno", ["house music four on the floor", "techno club music"], "punchy", 1.0),
-    (_tr("摇滚"), ["rock music with electric guitars and drums", "rock band"], "fire", 1.0),
-    (_tr("金属"), ["heavy metal music with distorted guitars"], "fire", 0.9),
-    (_tr("City Pop / 复古"), ["80s city pop", "retro 80s funk pop"], "warm", 1.0),
-    (_tr("合成器流行"), ["synthpop with synthesizers"], "bright", 1.0),
-    (_tr("中国风 / 民乐"), ["chinese traditional music with guzheng and erhu"], "wide", 0.9),
-    (_tr("乡村"), ["country music"], "natural", 1.0),
-    (_tr("Lounge / 轻音乐"), ["lounge music", "easy listening background music"], "natural", 0.9),
+    (_tr("流行"), ["pop music", "a mainstream pop song with vocals"], "balanced", 1.0),
+    (_tr("流行抒情"), ["a slow emotional pop ballad with vocals", "a sad love ballad"], "vintage", 0.8),
+    (_tr("钢琴独奏"), ["solo piano music", "a piano solo piece with no other instruments"], "balanced", 0.4),
+    (_tr("古典 / 管弦"), ["classical orchestral music", "an orchestra playing classical music"], "epic", 0.7),
+    (_tr("电影配乐"), ["epic cinematic film score", "movie soundtrack music"], "epic", 1.0),
+    (_tr("氛围"), ["ambient atmospheric soundscape music", "drone ambient music"], "airy", 1.0),
+    ("Lo-fi", ["lo-fi hip hop beats", "chill lofi beat with vinyl crackle"], "vintage", 1.0),
+    (_tr("R&B / 灵魂乐"), ["r&b soul music", "smooth rnb song with groove"], "vintage", 0.9),
+    (_tr("爵士"), ["jazz music", "jazz band with saxophone and upright bass"], "balanced", 0.45),
+    (_tr("民谣 / 原声"), ["acoustic folk song with acoustic guitar", "singer songwriter acoustic music"], "balanced", 0.5),
+    (_tr("嘻哈 / 说唱"), ["hip hop rap music", "rapper rapping over a beat"], "impact", 1.0),
+    ("Trap", ["trap music with 808 bass and hi hats"], "impact", 1.1),
+    (_tr("电子舞曲 EDM"), ["edm electronic dance music", "festival edm drop"], "full", 1.0),
+    ("House / Techno", ["house music four on the floor", "techno club music"], "impact", 1.0),
+    (_tr("摇滚"), ["rock music with electric guitars and drums", "rock band"], "full", 1.0),
+    (_tr("金属"), ["heavy metal music with distorted guitars"], "full", 0.9),
+    (_tr("City Pop / 复古"), ["80s city pop", "retro 80s funk pop"], "vintage", 1.0),
+    (_tr("合成器流行"), ["synthpop with synthesizers"], "crisp", 1.0),
+    (_tr("中国风 / 民乐"), ["chinese traditional music with guzheng and erhu"], "airy", 0.9),
+    (_tr("乡村"), ["country music"], "balanced", 0.5),
+    (_tr("Lounge / 轻音乐"), ["lounge music", "easy listening background music"], "balanced", 0.45),
 ]
 
-STYLE_LABEL = {"general": _tr("通用"), "fire": _tr("热烈"), "bright": _tr("清晰"), "warm": _tr("温暖"), "punchy": _tr("有力"),
-               "wide": _tr("宽广"), "cinema": _tr("电影"), "natural": _tr("自然")}
+STYLE_LABEL = {"balanced": _tr("均衡"), "full": _tr("饱满"), "crisp": _tr("透亮"), "vintage": _tr("复古"),
+               "impact": _tr("冲击"), "airy": _tr("空灵"), "epic": _tr("史诗")}
 
 
 def available() -> bool:
@@ -70,7 +70,7 @@ def _text():
 @dataclass
 class Advice:
     genres: list = field(default_factory=list)      # [(中文, probability)] top 3
-    style: str = "general"
+    style: str = "balanced"
     strength: float = 1.0
     reasons: list = field(default_factory=list)
     measures: dict = field(default_factory=dict)
@@ -141,27 +141,29 @@ def advise(x: np.ndarray, sr: int) -> Advice:
         adv.style, adv.strength = best, wsum[best] / score[best]
         adv.genres = adv.genres[:3]
         if score[best] < 0.3:                # unsure: stay neutral
-            adv.style, adv.strength = "general", 1.0
-            adv.reasons.append(_tr("曲风不太好判断，用最稳妥的「通用」。"))
+            adv.style, adv.strength = "balanced", 1.0
+            adv.reasons.append(_tr("曲风不太好判断，用最稳妥的「均衡」。"))
     else:
         adv.reasons.append(_tr("没有曲风识别模型，按歌曲本身的特点判断。"))
-        adv.style = "natural" if m["crest"] > 14 else "general"
+        adv.style = "balanced"
+        if m["crest"] > 14:
+            adv.strength = 0.5
     # the song's own character adjusts the choice
     if m["crest"] > 14:
         adv.strength = min(adv.strength, 0.7)
-        if adv.style in ("fire", "punchy"):
-            adv.style = "general"
+        if adv.style in ("full", "impact"):
+            adv.style = "balanced"
         adv.reasons.append(_tr("动态很大（安静和响的部分差得多），处理放轻，免得压扁。"))
-    if m["bright"] < -6 and adv.style == "warm":
+    if m["bright"] < -6 and adv.style == "vintage":
         adv.strength = min(adv.strength, 0.6)
-        adv.reasons.append(_tr("原曲高频已经偏暗，「温暖」只用一点。"))
-    if m["bright"] > 4 and adv.style in ("bright", "fire"):
+        adv.reasons.append(_tr("原曲高频已经偏暗，「复古」只用一点。"))
+    if m["bright"] > 4 and adv.style in ("crisp", "full"):
         adv.strength = min(adv.strength, 0.7)
         adv.reasons.append(_tr("原曲已经很亮，提亮放轻，避免刺耳。"))
-    if m["width"] > -6 and adv.style in ("wide", "cinema"):
+    if m["width"] > -6 and adv.style in ("airy", "epic"):
         adv.strength = min(adv.strength, 0.7)
         adv.reasons.append(_tr("原曲立体声已经很宽，扩展放轻，手机外放不发虚。"))
-    if m["bass"] > 5 and adv.style in ("punchy", "cinema"):
+    if m["bass"] > 5 and adv.style in ("impact", "epic"):
         adv.strength = min(adv.strength, 0.7)
         adv.reasons.append(_tr("原曲低频已经很多，低频加强放轻。"))
     adv.strength = round(float(np.clip(adv.strength, 0.3, 1.5)), 1)

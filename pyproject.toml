@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "suno2daw"
-version = "1.1.0"
+version = "1.2.0"
 description = "AI music alignment: lock AI-generated songs (audio or MIDI) to one fixed tempo and the DAW grid"
 readme = "README.md"
 license = { text = "MIT" }
@@ -15,16 +15,21 @@ keywords = ["suno", "midi", "daw", "fl-studio", "tempo", "alignment", "ai-music"
 [project.optional-dependencies]
 audio = ["librosa>=0.10", "python-stretch>=0.3", "onnxruntime>=1.16", "soxr>=0.3", "pyloudnorm>=0.1"]
 gui = ["gradio>=5", "librosa>=0.10", "python-stretch>=0.3", "onnxruntime>=1.16", "soxr>=0.3", "pyloudnorm>=0.1"]
+app = ["gradio>=5", "librosa>=0.10", "python-stretch>=0.3", "onnxruntime>=1.16", "soxr>=0.3", "pyloudnorm>=0.1",
+       "pywebview>=5"]
 
 [project.scripts]
 suno2daw = "suno2daw.cli:main"
 suno2daw-gui = "suno2daw.gui:main"
 
+[project.gui-scripts]
+TempoTamer = "suno2daw.desktop:main"
+
 [tool.setuptools]
 packages = ["suno2daw"]
 
 [tool.setuptools.package-data]
-suno2daw = ["models/model_url.txt", "data/timbre_text.b64", "data/genre_text.b64", "data/i18n_en.json"]
+suno2daw = ["models/model_url.txt", "data/timbre_text.b64", "data/genre_text.b64", "data/i18n_en.json", "data/icon.ico"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

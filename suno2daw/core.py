@@ -452,13 +452,14 @@ def do_arrange(paths: list, out_dir: str, bpm: Optional[float] = None, preview: 
 
 def do_lock(audio_path: str, out_dir: Optional[str] = None, bpm: Optional[float] = None,
             click: bool = True, finer: bool = True, progress=None, half: bool = False,
-            double: bool = False) -> Result:
-    """Lock a whole song's audio to one constant BPM (no MIDI needed)."""
+            double: bool = False, partial=None) -> Result:
+    """Lock a whole song's audio to one constant BPM (no MIDI needed).
+    partial: see audiolock.lock_audio (results handed over step by step)."""
     from .audiolock import LockError, lock_audio
     out = out_dir or str(Path(audio_path).with_name(_tr("{0}_锁定BPM", Path(audio_path).stem)))
     try:
         r = lock_audio(audio_path, out, bpm=bpm, click=click, finer=finer, progress=progress,
-                       half=half, double=double)
+                       half=half, double=double, partial=partial)
     except LockError as e:
         raise Suno2dawError(str(e)) from e
     import numpy as np
@@ -510,10 +511,12 @@ def do_lock(audio_path: str, out_dir: Optional[str] = None, bpm: Optional[float]
 
 def do_master(audio_path: str, out_dir: Optional[str] = None, presets=("stream", "loud"),
               custom_lufs: Optional[float] = None, drum="auto", pan_amount: float = 0.6,
-              eq_strength: float = 0.5, lock_first: bool = False, progress=None, style: str = "general",
+              eq_strength: float = 0.5, lock_first: bool = False, progress=None, style: str = "balanced",
               strength: float = 1.0, user_eq=(0.0, 0.0, 0.0), reference: Optional[str] = None,
-              match_ref_loudness: bool = True) -> Result:
-    """One-stop export: (optionally lock BPM + key first), then master to one or more loudness targets."""
+              match_ref_loudness: bool = True, partial=None) -> Result:
+    """One-stop export: (optionally lock BPM + key first), then master to one or more loudness targets.
+    partial(stage, data) gets results step by step: "tempo" and "key" from the lock (if lock_first),
+    then "style" and "outputs" from master.master_audio."""
     from .master import MasterError, PRESETS, STYLES, master_audio
     say = progress or (lambda f, m: None)
     stem = Path(audio_path).stem
@@ -522,8 +525,10 @@ def do_master(audio_path: str, out_dir: Optional[str] = None, presets=("stream",
     lines, extra = [], {}
     src = audio_path
     if lock_first:
+        tell = partial or (lambda stage, data: None)
         lr = do_lock(audio_path, str(out / _tr("锁BPM")), click=False,
-                     progress=lambda f, m: say(0.45 * f, _tr("锁 BPM：") + m))
+                     progress=lambda f, m: say(0.45 * f, _tr("锁 BPM：") + m),
+                     partial=lambda stage, data: stage in ("tempo", "key") and tell(stage, data))
         src = lr.path
         extra.update(bpm=lr.bpm, key=lr.extra.get("key"), key_alt=lr.extra.get("key_alt"),
                      key_changes=lr.extra.get("key_changes"))
@@ -535,7 +540,7 @@ def do_master(audio_path: str, out_dir: Optional[str] = None, presets=("stream",
         r = master_audio(src, str(out), presets=presets, custom_lufs=custom_lufs, drum=drum,
                          pan_amount=pan_amount, eq_strength=eq_strength, style=style, strength=strength,
                          user_eq=tuple(user_eq), reference=reference, match_ref_loudness=match_ref_loudness,
-                         progress=lambda f, m: say(base + (1 - base) * f, m))
+                         progress=lambda f, m: say(base + (1 - base) * f, m), partial=partial)
     except MasterError as e:
         raise Suno2dawError(str(e)) from e
     labels = {k: lab for k, lab, _, _ in PRESETS}
@@ -552,7 +557,7 @@ def do_master(audio_path: str, out_dir: Optional[str] = None, presets=("stream",
     else:
         lines.append(_tr("鼓：") + (_tr("占比在商业发行曲的正常范围内，没有动。") if r.drum_auto else _tr("没有调整。")))
     big = max((abs(v) for v in r.eq_db), default=0)
-    st = STYLES.get(r.style, STYLES["general"])
+    st = STYLES.get(r.style, STYLES["balanced"])
     strength_word = _tr("关") if r.strength < 0.05 else _tr("轻") if r.strength < 0.75 else _tr("正常") if r.strength <= 1.3 else _tr("重")
     if r.reference:
         lines.append(_tr("参考曲：{0}（{1:.1f} LUFS）。EQ 向它的频谱靠拢，最多调整 {2:.1f} dB；风格预设的 EQ 不叠加，压缩和立体声按「{3}」。", Path(r.reference).stem, r.reference_lufs, big, st['label']))

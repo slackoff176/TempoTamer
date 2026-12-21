@@ -38,7 +38,7 @@ def test_lock_tempo_same_at_any_rate(tmp_path, sr, ch):
 @pytest.mark.parametrize("sr,ch", [(22050, 1), (48000, 2)])
 def test_master_hits_target_for_mono_and_stereo(tmp_path, sr, ch):
     src = _song(tmp_path, sr, ch)
-    r = core.do_master(src, str(tmp_path / "m"), presets=("stream", "loud"), style="general")
+    r = core.do_master(src, str(tmp_path / "m"), presets=("stream", "loud"), style="balanced")
     assert len(r.outputs) == 2
     for path, target in zip(r.outputs, (-14.0, -10.0)):
         z, zsr = load_audio(path)

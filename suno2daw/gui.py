@@ -35,7 +35,16 @@ GRID_HOW = _tr("\n### 为什么要做节拍校正\nSuno 生成的歌速度一直
 
 ARRANGE_HOW = _tr("\n### 一键整理做了什么\n把 Suno Studio 导出的**所有分轨 MIDI 和分轨音频**一起放进来（文件名保持 Suno 导出的样子，比如 `归墟 (Edit) (Bass).mid` / `.wav`，程序靠文件名认乐器、自动配对）。\n\n1. **对齐**：自动测出每个 MIDI 比音频早多少（Suno 通常早 0.16–0.18 秒）。\n2. **删多余的音**：在这个乐器自己的音频里找不到的音，删掉。\n3. **补漏掉的音**：鼓的漏拍直接补；有音高的乐器只补\"音频里明显在响、而且在这首歌音阶里\"的音，宁可少补不乱加。\n4. **节拍校正**：整首歌一个固定 BPM，全部对准网格，吉他扫弦保留错落。\n5. **按编曲习惯整理**：每个乐器合并成一条轨道，设好乐器音色，力度调到正常范围，贝斯变成连贯的单音线，吉他最多 6 个音。\n\n**准确度（用真实 Suno 歌曲测试）**：故意塞进去的假音，吉他、键盘能删掉约 85%，鼓 97%，贝斯约 60%；真音被误删的不到 1%（贝斯约 4%）。\n补音比较保守：故意删掉的真音，鼓能补回约 87%，吉他、键盘、贝斯只能补回一部分，有些漏音补不回来。\n\n没有分轨音频的乐器只做节拍校正和整理，不删也不补。\n")
 
-LOCK_HOW = _tr("\n### 什么时候用\n手上**没有 MIDI**，只有刚从 Suno（或 Udio、MiniMax 等任何平台）下载的**整首歌**，想拖进 DAW 跟着网格加乐器、剪辑、做混音。\n\n### 它做了什么\n1. **找拍子、认小节**：测出每一拍和每小节第一拍（Beat This 神经网络），修正漏检和多检，只保留真实的速度漂移。\n2. **识别不该拉的段落**：前奏随意弹、间奏散板、结尾渐慢这类段落**保留原样**，不硬拉出怪声。\n3. **逐拍变速**：用 Signalsmith 变速引擎一拍一拍地拉回标准长度，**音高不变**，拍与拍之间平滑衔接。\n4. **对齐网格**：开头补一小段静音，让小节第一拍落在 DAW 的小节线上。\n5. **节拍器对比**：A 是原曲加固定速度的节拍器，B 是锁定后加节拍器，戴上耳机一听就知道哪里跑了、修好没有。\n\n### 在 DAW 里\n工程速度设成上面写的 BPM，把锁定后的 WAV 放在第 1 小节开头，**不要再开拉伸**。\n慢歌想按半速编（比如 163 当成 81.5）选「½×」，想要双倍速（比如三拍子 69 当成 138）选「2×」，再锁一次。\n")
+LOCK_HOW = _tr("\n### 什么时候用\n手上**没有 MIDI**，只有刚从 Suno（或 Udio、MiniMax 等任何平台）下载的**整首歌**，想拖进 DAW 跟着网格加乐器、剪辑、做混音。\n\n### 它做了什么\n1. **找拍子、认小节**：测出每一拍和每小节第一拍（Beat This 神经网络），修正漏检和多检，只保留真实的速度漂移。\n2. **识别不该拉的段落**：前奏随意弹、间奏散板、结尾渐慢这类段落**保留原样**，不硬拉出怪声。\n3. **逐拍变速**：用 Signalsmith 变速引擎一拍一拍地拉回标准长度，**音高不变**，拍与拍之间平滑衔接。\n4. **对齐网格**：开头补一小段静音，让小节第一拍落在 DAW 的小节线上。\n5. **节拍器对比**：A 是原曲，B 是锁定后；勾上「试听时加节拍器」，戴上耳机一听就知道哪里跑了、修好没有。\n\n### 在 DAW 里\n工程速度设成上面写的 BPM，把锁定后的 WAV 放在第 1 小节开头，**不要再开拉伸**。\n慢歌想按半速编（比如 163 当成 81.5）选「½×」，想要双倍速（比如三拍子 69 当成 138）选「2×」，再锁一次。\n")
+
+
+def _player(label: str, **kw):
+    """A listening-only player. It has no download button: the files to keep are always in the page's
+    download box, and what plays here can be a comparison copy (metronome mixed in, loudness matched)."""
+    import inspect
+    known = inspect.signature(gr.Audio.__init__).parameters
+    off = {"buttons": []} if "buttons" in known else {"show_download_button": False, "show_share_button": False}
+    return gr.Audio(label=label, interactive=False, **off, **kw)
 
 
 def _workdir() -> Path:
@@ -117,7 +126,27 @@ def on_inspect(files):
 LOCK_EMPTY = (ui.EMPTY_STATS, None, None, None,
               ui.empty_panel(_tr("锁定后，这里显示波形和拍子网格"), 170),
               ui.empty_panel(_tr("锁定后，这里显示速度曲线"), 230),
-              ui.empty_panel(_tr("锁定后，这里显示报告"), 230))
+              ui.empty_panel(_tr("锁定后，这里显示报告"), 230), None)
+# formats every browser plays; other originals (AIFF) are listened to through a copy
+PLAYABLE = {".wav", ".mp3", ".flac", ".ogg"}
+
+
+def _listen_copy(path: str) -> str:
+    """The original song in a format the player can open."""
+    if Path(path).suffix.lower() in PLAYABLE:
+        return path
+    import soundfile as sf
+    y, sr = sf.read(path, dtype="float32")
+    dst = Path(path).with_name(Path(path).stem + "_listen.wav")
+    sf.write(str(dst), y, sr, subtype="PCM_16")
+    return str(dst)
+
+
+def on_metronome(paths, on):
+    """Players A and B: the clean songs, or the same songs with the metronome mixed in."""
+    if not paths:
+        return None, None
+    return tuple(paths["click"] if on else paths["clean"])
 
 
 def _key_stat(x):
@@ -151,7 +180,7 @@ def _lock_stats_so_far(seen):
                           _pending(_tr("小节对齐")), _key_stat(k) if k else _pending(_tr("调性"))])
 
 
-def _lock_outputs(res):
+def _lock_outputs(res, src):
     """Everything the lock page shows once the job is finished."""
     x = res.extra
     lo, hi = ui.smoothed_range(x["curve_before"])
@@ -171,13 +200,15 @@ def _lock_outputs(res):
                        time_map=x.get("time_map"), key_changes=x.get("key_changes"))
     curve = ui.dual_tempo_svg(x["curve_before"], x["curve_after"], res.bpm, free=x["free"])
     report = ui.report_html(res.lines)
-    return stats, res.path, res.preview_before, res.preview_after, wave, curve, report
+    # the players start with the clean songs; the metronome is only for comparing
+    paths = {"clean": (_listen_copy(src), res.path), "click": (res.preview_before, res.preview_after)}
+    return (stats, res.path) + paths["clean"] + (wave, curve, report, paths)
 
 
 def on_lock(audio, bpm, speed, fast, progress=gr.Progress()):
     """A generator: the page fills in step by step (BPM → key → WAV download → everything else)."""
     if not audio:
-        yield LOCK_EMPTY[:6] + (ui.error_html(_tr("先拖入一首歌。")),)
+        yield LOCK_EMPTY[:6] + (ui.error_html(_tr("先拖入一首歌。")), None)
         return
     work = _workdir()
     src = _nice_copy(audio, work)
@@ -192,14 +223,14 @@ def on_lock(audio, bpm, speed, fast, progress=gr.Progress()):
     try:
         for stage, data in run_streaming(job):
             if stage == "done":
-                yield _lock_outputs(data)
+                yield _lock_outputs(data, src)
                 return
             seen[stage] = data
-            yield (_lock_stats_so_far(seen), data["path"] if stage == "audio" else keep) + (keep,) * 5
+            yield (_lock_stats_so_far(seen), data["path"] if stage == "audio" else keep) + (keep,) * 6
     except Suno2dawError as e:
-        yield LOCK_EMPTY[:6] + (ui.error_html(_tr("出错了：{0}", e)),)
+        yield LOCK_EMPTY[:6] + (ui.error_html(_tr("出错了：{0}", e)), None)
     except Exception as e:
-        yield LOCK_EMPTY[:6] + (ui.error_html(_tr("{0}：{1}: {2}", BUG, type(e).__name__, e)),)
+        yield LOCK_EMPTY[:6] + (ui.error_html(_tr("{0}：{1}: {2}", BUG, type(e).__name__, e)), None)
 
 
 # ---------------------------------------------------------------- MIDI: arrange / grid
@@ -515,8 +546,11 @@ def build() -> "gr.Blocks":
                     l_stats = gr.HTML(LOCK_EMPTY[0], elem_classes="tt-html")
                     l_wave = gr.HTML(LOCK_EMPTY[4], elem_classes="tt-html")
                     with gr.Row():
-                        l_before = gr.Audio(label=_tr("A · 原曲 + 节拍器"), interactive=False, elem_id="tt-before")
-                        l_after = gr.Audio(label=_tr("B · 锁定后 + 节拍器"), interactive=False, elem_id="tt-after")
+                        l_before = _player(_tr("A · 原曲"), elem_id="tt-before")
+                        l_after = _player(_tr("B · 锁定后"), elem_id="tt-after")
+                    l_paths = gr.State(None)
+                    l_click = gr.Checkbox(value=False, label=_tr("试听时加节拍器"),
+                                          info=_tr("只是听的时候加上，用来对比拍子准不准；下载的 WAV 永远不带节拍器"))
                     with gr.Row(equal_height=False):
                         with gr.Column(scale=3, min_width=420):
                             l_curve = gr.HTML(LOCK_EMPTY[5], elem_classes="tt-html")
@@ -525,7 +559,11 @@ def build() -> "gr.Blocks":
                     with gr.Accordion(_tr("使用说明"), open=False):
                         gr.Markdown(LOCK_HOW)
                     l_btn.click(on_lock, [l_audio, l_bpm, l_speed, l_fast],
-                                [l_stats, l_out, l_before, l_after, l_wave, l_curve, l_report])
+                                [l_stats, l_out, l_before, l_after, l_wave, l_curve, l_report, l_paths]
+                                ).then(on_metronome, [l_paths, l_click], [l_before, l_after], show_progress="hidden")
+                    l_click.input(on_metronome, [l_paths, l_click], [l_before, l_after], show_progress="hidden",
+                                  js="(...a) => { window.ttKeepPlace.save(); return a; }"
+                                  ).then(None, js="() => window.ttKeepPlace.restore()")
 
                 # ---- one-stop mastering export
                 with gr.Column(visible=False) as page_master:
@@ -588,11 +626,11 @@ def build() -> "gr.Blocks":
                                 m_report = gr.HTML(MASTER_EMPTY[7], elem_classes="tt-html")
                         with gr.Accordion(_tr("单独试听：原曲 / 母带后 / 手机外放模拟"), open=False):
                             with gr.Row():
-                                m_before = gr.Audio(label=_tr("A · 原曲（调到同样响度）"), interactive=False)
-                                m_after = gr.Audio(label=_tr("B · 母带后"), interactive=False)
+                                m_before = _player(_tr("A · 原曲（调到同样响度）"))
+                                m_after = _player(_tr("B · 母带后"))
                             with gr.Row():
-                                m_pbefore = gr.Audio(label=_tr("手机外放模拟 · 原曲"), interactive=False)
-                                m_pafter = gr.Audio(label=_tr("手机外放模拟 · 母带后"), interactive=False)
+                                m_pbefore = _player(_tr("手机外放模拟 · 原曲"))
+                                m_pafter = _player(_tr("手机外放模拟 · 母带后"))
                     m_style.change(lambda v: gr.update(info=STYLE_DESC.get(v, "")), m_style, m_style)
                     m_cmp.click(on_style_preview, [m_audio, m_strength, m_low, m_mid, m_high, m_ref,
                                                    m_drum_auto, m_drum, m_pan, m_eq], [m_switch])
@@ -626,8 +664,8 @@ def build() -> "gr.Blocks":
                             s_out = gr.File(label=_tr("下载：母带 / 配平混音 / 配平后的分轨（zip，拖进 DAW）"),
                                             interactive=False, file_count="multiple", height=160)
                     with gr.Row():
-                        s_before = gr.Audio(label=_tr("A：Suno 原始配比（响度对齐）"), interactive=False)
-                        s_after = gr.Audio(label=_tr("B：配平后（响度对齐）"), interactive=False)
+                        s_before = _player(_tr("A：Suno 原始配比（响度对齐）"))
+                        s_after = _player(_tr("B：配平后（响度对齐）"))
                     s_btn.click(on_stemmix, [s_files, s_strength, s_vocal, s_clean, s_pocket, s_clarity, s_master],
                                 [s_report, s_out, s_before, s_after])
 
@@ -649,8 +687,8 @@ def build() -> "gr.Blocks":
                             a_out = gr.File(label=_tr("下载：完整编曲 MIDI / 每个乐器单独的 MIDI"),
                                             interactive=False, file_count="multiple", height=140)
                     with gr.Row():
-                        a_before = gr.Audio(label=_tr("整理前（Suno 原始 MIDI + 节拍器，简易音色）"), interactive=False)
-                        a_after = gr.Audio(label=_tr("整理后（完整编曲 + 节拍器，简易音色）"), interactive=False)
+                        a_before = _player(_tr("整理前（Suno 原始 MIDI + 节拍器，简易音色）"))
+                        a_after = _player(_tr("整理后（完整编曲 + 节拍器，简易音色）"))
                     with gr.Accordion(_tr("使用说明"), open=False):
                         gr.Markdown(ARRANGE_HOW)
                     a_timbre = gr.HTML("", elem_classes="tt-html")
@@ -682,8 +720,8 @@ def build() -> "gr.Blocks":
                             g_out = gr.File(label=_tr("下载校正后的 MIDI"), interactive=False, file_count="multiple",
                                             height=140)
                     with gr.Row():
-                        g_before = gr.Audio(label=_tr("校正前 + 节拍器（简易音色）"), interactive=False)
-                        g_after = gr.Audio(label=_tr("校正后 + 节拍器（简易音色）"), interactive=False)
+                        g_before = _player(_tr("校正前 + 节拍器（简易音色）"))
+                        g_after = _player(_tr("校正后 + 节拍器（简易音色）"))
                     with gr.Accordion(_tr("使用说明"), open=False):
                         gr.Markdown(GRID_HOW)
                     g_files.upload(on_inspect, [g_files], [g_tempo])
@@ -712,7 +750,7 @@ def serve():
     port = int(os.environ.get("TEMPOTAMER_PORT") or 0) or None
     browser = os.environ.get("TEMPOTAMER_NO_BROWSER") != "1"
     build().queue().launch(inbrowser=browser, server_name="127.0.0.1", server_port=port,
-                           theme=theme(), css=ui.CSS + ui.STYLE_SWITCH_CSS + ui.B2_CSS + LANG_CSS, head=ui.PLAYHEAD_JS + ui.B2_JS,
+                           theme=theme(), css=ui.CSS + ui.STYLE_SWITCH_CSS + ui.B2_CSS + LANG_CSS, head=ui.PLAYHEAD_JS + ui.B2_JS + ui.KEEP_PLACE_HEAD,
                            footer_links=[], favicon_path=str(Path(__file__).resolve().parent / "data" / "icon.ico"))
 
 

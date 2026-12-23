@@ -622,3 +622,57 @@ B2_CSS += """
 /* short option rows (speed: auto / half / double) always stay on one line */
 .tt-tiles:not(.tt-tiles-style):not(.tt-tiles-2line) .wrap { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)) !important; }
 """
+
+# Switching the metronome swaps the files in players A and B. ttKeepPlace.save() notes where both
+# players are; restore() waits for the new files, goes back to the same spot and keeps playing.
+KEEP_PLACE_HEAD = """
+<script>
+(() => {
+  const IDS = ["tt-before", "tt-after"];
+  // gradio keeps the real <audio> in a shadow root, next to an empty one
+  const player = (root) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll("*")) {
+      if (e.tagName === "AUDIO" && e.currentSrc) return e;
+      const hit = e.shadowRoot && player(e.shadowRoot);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const get = (id) => player(document.getElementById(id));
+  let saved = {}, round = 0;
+  window.ttKeepPlace = {
+    save() {
+      IDS.forEach((id) => {
+        const a = get(id);
+        // switched again before the new file was ready: keep the first note
+        if (a && !(saved[id] && saved[id].waiting)) saved[id] = { t: a.currentTime, on: !a.paused, src: a.currentSrc, waiting: true };
+      });
+    },
+    restore() {
+      const mine = ++round;
+      IDS.forEach((id) => {
+        const s = saved[id];
+        if (!s) return;
+        let left = 200, calm = 0;
+        const wait = () => {
+          if (mine !== round) return;
+          const a = get(id);
+          if (a && a.currentSrc !== s.src && a.readyState >= 2) {
+            // gradio rewinds a freshly loaded player to 0 on its own: put it back until it has settled
+            if (!calm || a.currentTime < s.t - 0.2) {
+              a.currentTime = s.t;
+              if (s.on) a.play().catch(() => {});
+            }
+            if (++calm < 12) setTimeout(wait, 50);
+            else s.waiting = false;
+          } else if (--left > 0) setTimeout(wait, 50);
+          else s.waiting = false;
+        };
+        wait();
+      });
+    },
+  };
+})();
+</script>
+"""

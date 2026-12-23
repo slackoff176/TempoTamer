@@ -3,6 +3,8 @@ values as the final result, and the files it points at must already exist."""
 import os
 import threading
 
+from pathlib import Path
+
 import pytest
 import soundfile as sf
 
@@ -110,9 +112,24 @@ def test_lock_page_fills_in_step_by_step(tmp_path):
     sf.write(src, testsong.render(sr=44100), 44100)
     frames = list(gui.on_lock(str(src), 0, gui._tr("自动"), True, progress=lambda *a, **k: None))
     assert len(frames) >= 3                         # empty page, at least one step, final
-    assert all(len(f) == 7 for f in frames)
+    assert all(len(f) == 8 for f in frames)
     assert "DAW" in frames[1][0] and "…" in frames[1][0]   # BPM shown while other cards still pending
     assert any(isinstance(f[1], str) and f[1].endswith(".wav") for f in frames[1:-1])  # download early
     final = frames[-1]
     assert isinstance(final[1], str) and final[2] and final[3]
     assert not any("tt-error" in str(x) for x in final)
+    # the players start clean, B is the very file offered for download; the metronome is opt-in
+    assert final[2] and "节拍器" not in Path(final[2]).name and final[3] == final[1]
+    assert final[7]["clean"] != final[7]["click"]
+    assert gui.on_metronome(final[7], True) == tuple(final[7]["click"])
+    assert gui.on_metronome(final[7], False) == tuple(final[7]["clean"])
+
+
+def test_players_have_no_download_button():
+    """Players can hold comparison copies (metronome, matched loudness): never offer them as files."""
+    gr = pytest.importorskip("gradio")
+    from suno2daw import gui
+    players = [b for b in gui.build().blocks.values() if isinstance(b, gr.Audio)]
+    assert len(players) == 12
+    for p in players:
+        assert not (p.buttons if hasattr(p, "buttons") else p.show_download_button)

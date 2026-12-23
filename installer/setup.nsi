@@ -7,7 +7,7 @@ SetCompressorDictSize 64
 RequestExecutionLevel user
 
 !define APPNAME "TempoTamer"
-!define VERSION "1.2.1"
+!define VERSION "1.2.2"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TempoTamer"
 !ifndef STAGE
   !define STAGE "stage"
@@ -17,7 +17,7 @@ Name "${APPNAME} ${VERSION}"
 OutFile "TempoTamer-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\TempoTamer"
 BrandingText "TempoTamer ${VERSION}"
-VIProductVersion "1.2.1.0"
+VIProductVersion "1.2.2.0"
 VIAddVersionKey /LANG=2052 "ProductName" "TempoTamer"
 VIAddVersionKey /LANG=2052 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=2052 "FileVersion" "${VERSION}"

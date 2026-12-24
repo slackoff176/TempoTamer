@@ -22,7 +22,7 @@ VIAddVersionKey /LANG=2052 "ProductName" "TempoTamer"
 VIAddVersionKey /LANG=2052 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=2052 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=2052 "FileDescription" "TempoTamer 安装程序"
-VIAddVersionKey /LANG=2052 "LegalCopyright" "MIT License"
+VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (c) 2026 Shitao Ge"
 VIAddVersionKey /LANG=2052 "CompanyName" "slackoff176"
 
 !include "MUI2.nsh"

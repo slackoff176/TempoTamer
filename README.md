@@ -8,7 +8,7 @@
 
 Tempo lock · Key detection · One-stop mastering · MIDI alignment · Timbre tags
 
-Easy, automatic, fast. Free, open source, works with any AI music platform.
+Easy, automatic, fast. Free for personal use, source code included, works with any AI music platform.
 
 [Download](https://github.com/slackoff176/TempoTamer/releases) · [Changelog](CHANGELOG.md) · [Full guide (Chinese)](docs/详细说明.md)
 
@@ -37,7 +37,7 @@ Every step has A/B preview with a metronome and synced waveforms, so you can see
 
 | | DAW built-in tools | Suno Studio | **TempoTamer** |
 |---|---|---|---|
-| Cost | Buy a DAW and learn it | Top subscription tier only | Free, double-click to start |
+| Cost | Buy a DAW and learn it | Top subscription tier only | Free for personal use, double-click to start |
 | Works with | Any song | Suno songs only | Any AI platform, real recordings too |
 | Workflow | Fix section by section by hand | Fix section by section by hand | **Fully automatic** |
 | MIDI | One clip at a time | Only inside Studio | All stems aligned together into an arrangement |
@@ -52,4 +52,13 @@ Running from source needs Python 3.9 or later (on Windows, tick "Add python.exe 
 
 ## License
 
-MIT. All bundled components (Beat This!, Signalsmith Stretch, LAION-CLAP and others) use permissive licenses that allow commercial use. See [Third-party notices](THIRD_PARTY_NOTICES.md).
+| What you want to do | |
+|---|---|
+| Use it on music you make yourself, and release or sell that music | Free |
+| Use it in a school, a charity or a public institution | Free |
+| Change it or pass it on without earning money, with the copyright notice kept | Free |
+| Use it in a company, sell it, charge others for running it on their music, or build it into a product | **Needs the author's permission first**: [open an issue](https://github.com/slackoff176/TempoTamer/issues). Companies can try it for up to 31 days |
+
+The full terms are in [LICENSE](LICENSE) (PolyForm Noncommercial 1.0.0 plus a few additional permissions); only they count. v1.2.2 and earlier were released under the MIT License, and those versions stay under it. TempoTamer claims no rights in the songs you process with it.
+
+Parts made by others keep their own licenses. [Third-party notices](THIRD_PARTY_NOTICES.md) lists them and says what the two AI models were trained on.

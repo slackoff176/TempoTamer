@@ -8,7 +8,7 @@
 
 锁 BPM · 识别调号 · 一站式母带 · MIDI 对齐 · 音色标注
 
-方便，自动，快速。免费开源，不挑平台。
+方便，自动，快速。个人免费，源码公开，不挑平台。
 
 [下载](https://github.com/slackoff176/TempoTamer/releases) · [详细说明](docs/详细说明.md) · [更新日志](CHANGELOG.md)
 
@@ -37,7 +37,7 @@ Suno、Udio、MiniMax 生成的歌没有节拍器，速度一直在飘，拖进 
 
 | | DAW 自带功能 | Suno Studio | **TempoTamer** |
 |---|---|---|---|
-| 门槛 | 要买、要会用 DAW | 只有最高档订阅能用 | 免费，双击启动 |
+| 门槛 | 要买、要会用 DAW | 只有最高档订阅能用 | 个人免费，双击启动 |
 | 适用 | 任何歌 | 只限 Suno 的歌 | 任何 AI 平台，真人录音也行 |
 | 操作 | 逐段手动修 | 逐段手动修 | **全自动** |
 | MIDI | 单个片段 | 只能在 Studio 里用 | 多分轨一起对齐、整理成编曲 |
@@ -54,4 +54,13 @@ Suno、Udio、MiniMax 生成的歌没有节拍器，速度一直在飘，拖进 
 
 ## 许可
 
-MIT。用到的组件（Beat This!、Signalsmith Stretch、LAION-CLAP 等）都是可商用的宽松许可，见 [第三方许可](THIRD_PARTY_NOTICES.md)。
+| 你想做什么 | |
+|---|---|
+| 处理自己做的歌，歌拿去发行、赚钱 | 免费 |
+| 学校、公益机构、政府机构使用 | 免费 |
+| 不赚钱地修改、转给别人（要保留版权声明） | 免费 |
+| 公司使用、卖这个软件、收钱帮别人处理歌、装进别的产品 | **必须先经作者同意**：[提一个 Issue](https://github.com/slackoff176/TempoTamer/issues) 联系。公司可以先试用 31 天 |
+
+完整条款在 [LICENSE](LICENSE)（PolyForm Noncommercial 1.0.0，另加几条许可），以它为准。v1.2.2 和更早的版本是按 MIT 许可证发布的，那些版本仍按 MIT。你用它处理的歌，TempoTamer 不主张任何权利。
+
+别人做的组件各有各的许可证，[第三方许可](THIRD_PARTY_NOTICES.md) 里全部列出来了，也写了两个 AI 模型是拿什么训练的。

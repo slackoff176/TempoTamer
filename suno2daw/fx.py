@@ -1,4 +1,4 @@
-"""Mastering effects, written from scratch (numpy/scipy only, so the project stays MIT).
+"""Mastering effects, written from scratch (numpy/scipy only, no GPL code).
 
 Each style in master.STYLES is a chain of these processors with its own settings:
 multiband compression, transient shaping, harmonic exciter, tape colour, stereo imaging and a

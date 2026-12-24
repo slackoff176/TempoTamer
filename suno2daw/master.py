@@ -11,7 +11,7 @@ Steps (all on the stereo file, no stem-separation model needed):
   4. loudness: gentle glue compression + true-peak limiter, rendered once per
      target (streaming -14, Apple -16, loud/short-video, custom)
 
-All DSP is our own numpy/scipy code (MIT); loudness is measured with
+All DSP is our own numpy/scipy code; loudness is measured with
 pyloudnorm (MIT) per ITU-R BS.1770.
 """
 from __future__ import annotations

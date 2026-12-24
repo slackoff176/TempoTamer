@@ -4,7 +4,7 @@
   "version": "1.2.2",
   "description": "TempoTamer desktop window",
   "main": "main.js",
-  "license": "MIT",
+  "license": "SEE LICENSE IN ../LICENSE",
   "author": "slackoff176",
   "devDependencies": {
     "@electron/packager": "^20.3.1",
